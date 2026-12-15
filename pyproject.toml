@@ -1,0 +1,25 @@
+[project]
+name = "vahiniverse"
+version = "0.1.0"
+description = "Knowledge Graph and 15-Constellation Explorer for Sri Sathya Sai Baba's Vahinis"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "google-genai>=1.0.0",
+    "groq>=1.0.0",
+    "neo4j>=5.28.0",
+    "pydantic>=2.0.0",
+    "pymupdf>=1.25.0",
+    "python-dotenv>=1.0.0",
+    "truststore>=0.10.0",
+    "uvicorn[standard]>=0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

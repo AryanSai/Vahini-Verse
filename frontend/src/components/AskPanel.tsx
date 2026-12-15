@@ -1,0 +1,233 @@
+"use client";
+
+import { ArrowUpRight, Globe, MessageSquare, Send, Sparkles, X } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { askVahinis } from "@/lib/api";
+import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
+import type { AskResponse } from "@/lib/types";
+
+interface AskPanelProps {
+  open: boolean;
+  activeVahiniId: string | null;
+  activeVahiniName: string | null;
+  onClose: () => void;
+  onHighlightVahinis: (vahiniIds: string[]) => void;
+  onJumpToVahini: (vahiniId: string) => void;
+}
+
+export default function AskPanel({
+  open,
+  activeVahiniId,
+  activeVahiniName,
+  onClose,
+  onHighlightVahinis,
+  onJumpToVahini,
+}: AskPanelProps) {
+  const [question, setQuestion] = useState("");
+  const [scopeToCurrent, setScopeToCurrent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [response, setResponse] = useState<AskResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  const isScoped = Boolean(activeVahiniId && scopeToCurrent);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const q = question.trim();
+    if (!q || loading) return;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const filter = isScoped && activeVahiniId ? [activeVahiniId] : null;
+      const res = await askVahinis(q, filter, 8);
+      setResponse(res);
+      onHighlightVahinis(res.highlighted_vahinis);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to query VahiniVerse");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <aside className="celestial-panel-gold fixed bottom-4 left-4 top-[108px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-xl bg-[#0b0c10]/92">
+      {/* Header */}
+      <div className="border-b border-zinc-800/80 px-5 py-3.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <MessageSquare className="h-4 w-4 text-amber-400" />
+            <h2 className="font-display text-xl font-semibold tracking-wide text-slate-50">
+              Ask the Vahinis
+            </h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800/80 hover:text-slate-100"
+            aria-label="Close Ask panel"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Explicit Scope Toggle when inside a Vahini */}
+        {activeVahiniId && (
+          <div className="mt-3 flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900/80 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setScopeToCurrent(false)}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition ${
+                !scopeToCurrent
+                  ? "bg-amber-400/20 text-amber-200 border border-amber-400/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Globe className="h-3 w-3" />
+              <span>All 15 Vahinis</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setScopeToCurrent(true)}
+              className={`flex flex-1 items-center justify-center gap-1.5 truncate rounded-full px-2.5 py-1 font-medium transition ${
+                scopeToCurrent
+                  ? "bg-sky-400/20 text-sky-200 border border-sky-400/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                {activeVahiniName?.replace(" Vahini", "") ?? "Current Vahini"}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {!response && !loading && (
+          <div className="space-y-3 text-xs text-slate-400">
+            <p className="leading-relaxed">
+              Ask any spiritual question across the 15 Vahinis. Answers are grounded
+              in retrieved passages and illuminate the cited constellations in 3D.
+            </p>
+            <div className="space-y-2 pt-1">
+              {[
+                "What does Baba say about selfless love (prema)?",
+                "How do discrimination (viveka) and detachment (vairagya) relate?",
+                "How can one calm the restless mind?",
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  onClick={() => setQuestion(sample)}
+                  className="block w-full rounded-xl border border-slate-800/90 bg-slate-900/60 px-3.5 py-2.5 text-left text-slate-300 transition hover:border-amber-400/45 hover:bg-amber-500/5 hover:text-amber-100"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading && (
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+            <Sparkles className="animate-pulse-star h-5 w-5 text-amber-400" />
+            <p className="text-xs text-slate-400">
+              Scanning constellations &amp; synthesizing grounded answer...
+            </p>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+            {error}
+          </div>
+        )}
+
+        {response && !loading && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-amber-500/25 bg-slate-900/75 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-amber-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Grounded Answer</span>
+                </div>
+                {response.retrieval_mode && (
+                  <span className="font-mono-telemetry rounded-full border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] text-slate-400">
+                    {response.retrieval_mode}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-2.5 text-sm leading-relaxed text-slate-100">
+                {formatPassageParagraphs(response.answer).map((para, idx) => (
+                  <p key={idx}>{para}</p>
+                ))}
+              </div>
+            </div>
+
+            {response.citations.length > 0 && (
+              <div>
+                <div className="font-mono-telemetry mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                  Cited Constellations ({response.citations.length})
+                </div>
+                <div className="space-y-2">
+                  {response.citations.map((cit) => (
+                    <button
+                      key={cit.chunk_id}
+                      onClick={() => onJumpToVahini(cit.vahini_id)}
+                      className="group block w-full rounded-xl border border-slate-800/90 bg-slate-900/55 p-3 text-left transition hover:border-sky-400/50 hover:bg-slate-900/85"
+                    >
+                      <div className="flex items-center justify-between text-xs font-medium text-sky-300">
+                        <span className="flex items-center gap-1 group-hover:text-sky-200">
+                          {cit.vahini_name}
+                          <ArrowUpRight className="h-3 w-3 opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+                        </span>
+                        <span className="font-mono-telemetry text-[10px] text-slate-400">
+                          p. {cit.page_start}
+                          {cit.page_end !== cit.page_start ? `–${cit.page_end}` : ""}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        {cleanInlineText(cit.section_title)}
+                      </div>
+                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-300">
+                        {cleanInlineText(cit.snippet)}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Input */}
+      <form onSubmit={handleSubmit} className="border-t border-zinc-800/80 p-3">
+        <div className="flex items-center gap-2 rounded-lg border border-zinc-700/80 bg-[#12141b] px-3 py-2 focus-within:border-amber-400/70">
+          <input
+            type="text"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={
+              isScoped
+                ? `Ask within ${activeVahiniName ?? "this Vahini"}...`
+                : "Ask across all 15 Vahinis..."
+            }
+            className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={loading || !question.trim()}
+            className="rounded-full bg-amber-400 p-1.5 text-slate-950 transition hover:bg-amber-300 disabled:opacity-40"
+            aria-label="Send question"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </form>
+    </aside>
+  );
+}

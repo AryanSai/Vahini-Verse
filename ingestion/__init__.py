@@ -1,0 +1,1 @@
+"""VahiniVerse offline ingestion pipeline."""
