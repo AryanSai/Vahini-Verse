@@ -1,10 +1,23 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, BookOpen, GitBranch, Sparkles, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
+  GitBranch,
+  Route,
+  ScrollText,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { fetchConceptPath, fetchMetaphorExplanation, searchConcepts } from "@/lib/api";
 import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
 import type {
   ConceptParagraphsResponse,
+  ConceptPathResponse,
+  ConceptSearchHit,
+  MetaphorExplanationResponse,
   RelationCitation,
   RelationExplanationResponse,
 } from "@/lib/types";
@@ -25,6 +38,7 @@ interface ConceptDrawerProps {
     otherConceptId: string
   ) => void;
   onClearRelation: () => void;
+  onHighlightConcepts?: (conceptIds: string[]) => void;
   onJumpToVahini: (vahiniId: string) => void;
 }
 
@@ -39,17 +53,83 @@ export default function ConceptDrawer({
   onSelectConcept,
   onSelectRelation,
   onClearRelation,
+  onHighlightConcepts,
   onJumpToVahini,
 }: ConceptDrawerProps) {
   const [activeEvidence, setActiveEvidence] = useState<RelationCitation | null>(
     null
   );
+  const [pathQuery, setPathQuery] = useState("");
+  const [pathHits, setPathHits] = useState<ConceptSearchHit[]>([]);
+  const [pathResult, setPathResult] = useState<ConceptPathResponse | null>(null);
+  const [pathLoading, setPathLoading] = useState(false);
+  const [metaphorModalOpen, setMetaphorModalOpen] = useState(false);
+  const [metaphorLoading, setMetaphorLoading] = useState(false);
+  const [metaphorData, setMetaphorData] =
+    useState<MetaphorExplanationResponse | null>(null);
 
   useEffect(() => {
     setActiveEvidence(null);
   }, [relationData, data?.concept.id]);
 
+  useEffect(() => {
+    setPathQuery("");
+    setPathHits([]);
+    setPathResult(null);
+    setMetaphorModalOpen(false);
+    setMetaphorData(null);
+  }, [data?.concept.id]);
+
+  useEffect(() => {
+    const q = pathQuery.trim();
+    if (q.length < 2) {
+      setPathHits([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchConcepts(q, 6);
+        setPathHits(res.results.filter((h) => h.id !== data?.concept.id));
+      } catch {
+        setPathHits([]);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [pathQuery, data?.concept.id]);
+
   if (!loading && !data) return null;
+
+  const handleOpenMetaphor = async (metaphorId: string) => {
+    setMetaphorModalOpen(true);
+    setMetaphorLoading(true);
+    setMetaphorData(null);
+    try {
+      const res = await fetchMetaphorExplanation(metaphorId);
+      setMetaphorData(res);
+    } catch {
+      setMetaphorData(null);
+    } finally {
+      setMetaphorLoading(false);
+    }
+  };
+
+  const handleTracePath = async (target: ConceptSearchHit) => {
+    if (!data) return;
+    setPathQuery(target.name);
+    setPathHits([]);
+    setPathLoading(true);
+    try {
+      const res = await fetchConceptPath(data.concept.id, target.id);
+      setPathResult(res);
+      if (res.found && res.nodes.length > 0) {
+        onHighlightConcepts?.(res.nodes.map((n) => n.id));
+      }
+    } catch {
+      setPathResult({ found: false, nodes: [], steps: [] });
+    } finally {
+      setPathLoading(false);
+    }
+  };
 
   return (
     <aside className="celestial-panel-gold fixed bottom-4 right-4 top-[68px] z-30 flex w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-xl bg-[#0b0c10]/92">
@@ -264,6 +344,156 @@ export default function ConceptDrawer({
               </div>
             )}
 
+            {(data.metaphors?.length ?? 0) > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                  <Sparkles className="h-3 w-3 text-purple-300" />
+                  <span>Metaphors Illustrating This Star ({data.metaphors!.length})</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {data.metaphors!.map((met) => (
+                    <button
+                      key={met.id}
+                      type="button"
+                      onClick={() => handleOpenMetaphor(met.id)}
+                      title="Click to read what this metaphor means"
+                      className="rounded-full border border-purple-500/35 bg-purple-500/10 px-2.5 py-0.5 text-xs text-purple-200 transition hover:border-purple-400 hover:bg-purple-500/20"
+                    >
+                      {met.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(data.scriptures?.length ?? 0) > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                  <ScrollText className="h-3 w-3 text-sky-300" />
+                  <span>Scriptures Cited ({data.scriptures!.length})</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {data.scriptures!.map((sc) => (
+                    <span
+                      key={sc.id}
+                      className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs text-sky-200"
+                    >
+                      {sc.name}
+                      <span className="ml-1 text-[10px] text-sky-300/70">
+                        · {sc.chunk_count}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {data.concept.category !== "person_or_deity" && (
+              <div className="rounded-xl border border-zinc-800/90 bg-[#12141b]/75 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                    <Route className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Trace Path to Another Star</span>
+                  </div>
+                  {pathResult && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPathQuery("");
+                        setPathResult(null);
+                        onHighlightConcepts?.([]);
+                      }}
+                      className="text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative mt-2">
+                  <input
+                    type="text"
+                    value={pathQuery}
+                    onChange={(e) => setPathQuery(e.target.value)}
+                    placeholder="Type a target concept (e.g. Moksha, Peace, Maya)..."
+                    className="w-full rounded-lg border border-zinc-700/80 bg-[#090a0f] px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-400/60 focus:outline-none"
+                  />
+                  {pathHits.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-44 overflow-y-auto rounded-lg border border-zinc-700 bg-[#0b0c10] p-1 shadow-xl">
+                      {pathHits.map((hit) => (
+                        <button
+                          key={hit.id}
+                          type="button"
+                          onClick={() => handleTracePath(hit)}
+                          className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800/80"
+                        >
+                          <span className="truncate">{hit.name}</span>
+                          <span className="font-mono-telemetry ml-2 shrink-0 text-[10px] text-slate-500">
+                            {hit.chunk_count}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {pathLoading && (
+                  <p className="mt-2 text-xs text-slate-400">
+                    Finding shortest Knowledge Graph path...
+                  </p>
+                )}
+
+                {pathResult && !pathLoading && (
+                  <div className="mt-2.5">
+                    {!pathResult.found ? (
+                      <p className="text-xs text-slate-400">
+                        No 1–4 hop relationship path found between these stars.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {pathResult.steps.map((step, idx) => (
+                          <div
+                            key={idx}
+                            className="flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-[#090a0f]/80 px-2.5 py-1.5 text-[11px]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectConcept(step.source_id)}
+                              className="font-medium text-amber-200 hover:underline"
+                            >
+                              {step.source_name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectRelation(
+                                  step.source_id,
+                                  step.target_id,
+                                  step.relation_type,
+                                  step.target_id
+                                )
+                              }
+                              title="Click to explain this hop"
+                              className="font-mono-telemetry rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/25"
+                            >
+                              —[{step.relation_type}]→
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectConcept(step.target_id)}
+                              className="font-medium text-sky-200 hover:underline"
+                            >
+                              {step.target_name}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-slate-400">
@@ -330,6 +560,100 @@ export default function ConceptDrawer({
           </>
         ) : null}
       </div>
+
+      {/* Metaphor Insight Modal */}
+      {metaphorModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setMetaphorModalOpen(false)}
+        >
+          <div
+            className="celestial-panel-gold relative flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-[#0b0c10] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+              <div className="min-w-0">
+                <div className="font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-purple-300">
+                  Metaphor Insight
+                </div>
+                <div className="font-display mt-0.5 text-lg font-semibold text-slate-50">
+                  {metaphorLoading
+                    ? "Reading passages..."
+                    : metaphorData?.name ?? "Metaphor"}
+                </div>
+                {metaphorData && metaphorData.illustrates.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {metaphorData.illustrates.map((cName) => (
+                      <span
+                        key={cName}
+                        className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200"
+                      >
+                        Illustrates: {cName}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMetaphorModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+                aria-label="Close metaphor insight"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              {metaphorLoading ? (
+                <div className="flex items-center gap-2 py-6 text-xs text-slate-300">
+                  <Sparkles className="animate-pulse-star h-4 w-4 text-purple-300" />
+                  <span>Synthesizing metaphor explanation from Vahini passages...</span>
+                </div>
+              ) : metaphorData ? (
+                <>
+                  <p className="text-[13px] leading-[1.7] text-slate-200">
+                    {cleanInlineText(metaphorData.explanation)}
+                  </p>
+                  {metaphorData.citations.length > 0 && (
+                    <div className="space-y-1.5 border-t border-zinc-800/80 pt-3">
+                      <div className="font-mono-telemetry text-[10px] uppercase tracking-wider text-slate-400">
+                        Passages Using This Metaphor ({metaphorData.citations.length})
+                      </div>
+                      {metaphorData.citations.map((cit) => (
+                        <button
+                          key={cit.chunk_id}
+                          type="button"
+                          onClick={() => {
+                            setMetaphorModalOpen(false);
+                            setActiveEvidence(cit);
+                          }}
+                          className="w-full rounded-lg border border-zinc-800/80 bg-[#090a0f]/80 px-2.5 py-2 text-left text-[11px] text-slate-300 transition hover:border-purple-400/50 hover:bg-[#11131b]"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-medium text-sky-300">
+                            <span className="truncate">
+                              {cit.vahini_name} · {cleanInlineText(cit.section_title)} (p. {cit.page_start})
+                            </span>
+                            <span className="shrink-0 text-[10px] text-purple-300/80">
+                              Read →
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-slate-400">
+                            {cleanInlineText(cit.snippet)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-rose-300">
+                  Could not load metaphor explanation.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full Evidence Passage Pop-up Modal */}
       {activeEvidence && (

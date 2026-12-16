@@ -39,7 +39,7 @@ import type {
 
 const KIND_LABELS: Record<NodeKind, string> = {
   vahini: "Vahini",
-  hub_concept: "Golden Core Hub",
+  hub_concept: "Core Teaching",
   section: "Section",
   concept: "Concept",
 };
@@ -297,7 +297,7 @@ export default function HomePage() {
               Charting the 15 Vahini Constellations
             </p>
             <p className="font-mono-telemetry mt-1 text-[10px] uppercase tracking-widest text-slate-400">
-              Aligning Golden Core Star Atlas...
+              Aligning VahiniVerse Star Atlas...
             </p>
           </div>
         </div>
@@ -598,7 +598,11 @@ export default function HomePage() {
       )}
 
       {/* Bottom-Right Vertical Camera Control Stack */}
-      <div className="celestial-panel fixed bottom-4 right-4 z-10 flex flex-col overflow-hidden rounded-xl">
+      <div
+        className={`celestial-panel fixed bottom-4 z-10 flex flex-col overflow-hidden rounded-xl transition-all duration-200 ${
+          conceptData || conceptLoading ? "right-4 md:right-[38rem]" : "right-4"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setZoomTrigger((prev) => ({ dir: 1, seq: (prev?.seq ?? 0) + 1 }))}
@@ -678,6 +682,7 @@ export default function HomePage() {
         onSelectConcept={handleNavigateFromDrawer}
         onSelectRelation={handleSelectRelation}
         onClearRelation={handleClearRelation}
+        onHighlightConcepts={setHighlightedConceptIds}
         onJumpToVahini={handleSelectVahini}
       />
     </main>

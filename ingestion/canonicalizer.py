@@ -21,7 +21,7 @@ class CanonicalConcept(BaseModel):
 
 # Curated high-value spiritual concept clusters ensuring tight unification across Vahinis
 _CURATED_CLUSTERS: List[Tuple[str, str, Set[str], Set[str]]] = [
-    ("love_prema", "Love (Prema)", {"prema", "divine love"}, {"love", "divine love", "affection"}),
+    ("love_prema", "Love (Prema)", {"prema", "divine love"}, {"love", "divine love"}),
     ("wisdom_jnana", "Spiritual Wisdom (Jnana)", {"jnana", "atma-jnana", "gnana"}, {"spiritual wisdom", "wisdom", "knowledge", "supreme wisdom"}),
     ("peace_prasanthi", "Supreme Peace (Prasanthi / Shanti)", {"prasanthi", "shanti", "santhi"}, {"peace", "supreme peace", "equanimity"}),
     ("righteousness_dharma", "Righteousness (Dharma)", {"dharma", "sanathana dharma"}, {"righteousness", "duty", "moral duty", "virtue"}),
@@ -54,6 +54,7 @@ _CURATED_CLUSTERS: List[Tuple[str, str, Set[str], Set[str]]] = [
     ("purity_suddhi", "Purity of Heart (Chitta Suddhi)", {"chitta suddhi", "suddhi", "pavitrata"}, {"purity", "inner purity", "purity of heart", "purity of mind"}),
     ("humility_vinaya", "Humility (Vinaya)", {"vinaya"}, {"humility", "modesty"}),
     ("self_realization", "Self-Realization (Atma Sakshatkara)", {"atma sakshatkara", "brahma sakshatkara", "sakshatkara"}, {"self-realization", "self-realisation", "god-realization", "god-realisation"}),
+    ("mantra_sacred_formula", "Sacred Mantra (Mantra)", {"mantra", "mantras"}, {"mantra", "mantras", "sacred formula", "ritual formula", "ritual formulae"}),
 ]
 
 
@@ -86,15 +87,28 @@ def _clean_term_text(raw: str) -> str:
     s = raw.strip(" \t\r\n.,;:!?\"'[]")
     # Repair PDF line-break hyphenation like "na- ture" or "aware- ness"
     s = re.sub(r"([A-Za-z])-\s+([A-Za-z])", r"\1\2", s)
+    # Collapse spaces before hyphens like "Ananda - Valli" -> "Ananda-Valli"
+    s = re.sub(r"([A-Za-z])\s+-([A-Za-z])", r"\1-\2", s)
+    # Repair detached italic plural suffix like "mantra s" -> "mantras"
+    s = re.sub(r"\b([A-Za-z]{3,})\s+s\b", r"\1s", s)
     s = re.sub(r"\s+", " ", s).strip()
     s = _LEADING_FILLER_RE.sub("", s).strip()
     return s
+
+
+_VALID_SHORT_TERMS: Set[str] = {
+    "god", "man", "sin", "ego", "aum", "ohm", "sat", "cit", "joy", "vow",
+    "air", "sky", "sun", "sea", "war", "law", "eye", "ear", "act", "awe",
+    "ida", "cow", "bee", "son", "sad", "one",
+}
 
 
 def _is_valid_concept_term(clean: str) -> bool:
     """Reject noisy fragments, full clauses, broken contractions, and generic filler."""
     low = clean.lower()
     if len(low) < 3:
+        return False
+    if len(low) == 3 and low not in _VALID_SHORT_TERMS:
         return False
     if low in _NOISE_WORDS:
         return False
@@ -323,6 +337,8 @@ def build_canonical_concepts() -> Tuple[Dict[str, CanonicalConcept], Dict[str, s
     glossary = load_canonical_glossary()
     person_names = _collect_person_names()
     concepts, alias_to_id = build_alias_index(glossary, person_names=person_names)
+    curated_ids = {cid for cid, *_ in _CURATED_CLUSTERS}
+    concept_chunks: Dict[str, Set[str]] = defaultdict(set)
 
     for spec in VAHINI_SPECS:
         epath = EXTRACTED_DIR / f"{spec.vahini_id}.jsonl"
@@ -335,21 +351,51 @@ def build_canonical_concepts() -> Tuple[Dict[str, CanonicalConcept], Dict[str, s
                 rec = ChunkExtractionRecord.model_validate_json(line)
                 for term in rec.deterministic_terms:
                     if _clean_term_text(term).lower() not in person_names:
-                        resolve_concept(term, concepts, alias_to_id, glossary)
+                        cid = resolve_concept(term, concepts, alias_to_id, glossary)
+                        if cid:
+                            concept_chunks[cid].add(rec.chunk_id)
                 for term in rec.llm.primary_concepts + rec.llm.passing_concepts:
                     if _clean_term_text(term).lower() not in person_names:
-                        resolve_concept(term, concepts, alias_to_id, glossary)
+                        cid = resolve_concept(term, concepts, alias_to_id, glossary)
+                        if cid:
+                            concept_chunks[cid].add(rec.chunk_id)
                 for prac in rec.llm.practices:
-                    resolve_concept(prac, concepts, alias_to_id, glossary, category="practice")
+                    cid = resolve_concept(prac, concepts, alias_to_id, glossary, category="practice")
+                    if cid:
+                        concept_chunks[cid].add(rec.chunk_id)
                 for rel in rec.llm.relations:
                     s_low = _clean_term_text(rel.subject).lower()
                     t_low = _clean_term_text(rel.target).lower()
                     if s_low not in person_names and t_low not in person_names:
-                        resolve_concept(rel.subject, concepts, alias_to_id, glossary)
-                        resolve_concept(rel.target, concepts, alias_to_id, glossary)
+                        s_cid = resolve_concept(rel.subject, concepts, alias_to_id, glossary)
+                        t_cid = resolve_concept(rel.target, concepts, alias_to_id, glossary)
+                        if s_cid:
+                            concept_chunks[s_cid].add(rec.chunk_id)
+                        if t_cid:
+                            concept_chunks[t_cid].add(rec.chunk_id)
                 for met in rec.llm.metaphors:
                     if _clean_term_text(met.illustrates_concept).lower() not in person_names:
-                        resolve_concept(met.illustrates_concept, concepts, alias_to_id, glossary)
+                        cid = resolve_concept(met.illustrates_concept, concepts, alias_to_id, glossary)
+                        if cid:
+                            concept_chunks[cid].add(rec.chunk_id)
+
+    # Prune zero-chunk concepts and noisy 4+ word non-curated/non-glossary singletons
+    keep_ids: Set[str] = set()
+    for cid, c in concepts.items():
+        n_chunks = len(concept_chunks.get(cid, ()))
+        if n_chunks == 0:
+            continue
+        is_long_singleton = (
+            n_chunks == 1
+            and cid not in curated_ids
+            and not c.glossary_definition
+            and len(c.canonical_name.split()) >= 4
+        )
+        if not is_long_singleton:
+            keep_ids.add(cid)
+
+    concepts = {cid: c for cid, c in concepts.items() if cid in keep_ids}
+    alias_to_id = {a: cid for a, cid in alias_to_id.items() if cid in keep_ids}
 
     out_path = ARTIFACTS_DIR / "canonical_concepts.json"
     out_path.write_text(

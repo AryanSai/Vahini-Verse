@@ -44,6 +44,17 @@ interface CanvasLink {
   isAsterism?: boolean;
 }
 
+const STYLE_COLORS: Record<string, string> = {
+  narrative_epic: "#38bdf8",
+  discourse: "#c084fc",
+  scriptural_commentary: "#34d399",
+  qa_dialogue: "#fb7185",
+};
+
+function getVahiniStyleColor(style: string): string {
+  return STYLE_COLORS[style] ?? "#38bdf8";
+}
+
 interface ConstellationCanvasProps {
   mode: "universe" | "constellation";
   universe: UniverseResponse | null;
@@ -442,8 +453,11 @@ export default function ConstellationCanvas({
 
   const rawGraph = useMemo<{ nodes: CanvasNode[]; links: CanvasLink[] }>(() => {
     if (mode === "universe" && universe) {
-      const totalV = universe.vahinis.length || 15;
-      const vahiniNodes: CanvasNode[] = universe.vahinis.map((v, idx) => {
+      const sortedVahinis = [...universe.vahinis].sort((a, b) =>
+        a.style.localeCompare(b.style) || a.name.localeCompare(b.name)
+      );
+      const totalV = sortedVahinis.length || 15;
+      const vahiniNodes: CanvasNode[] = sortedVahinis.map((v, idx) => {
         const angle = (idx / totalV) * Math.PI * 2;
         const radius = 225;
         const height = Math.sin(angle * 2) * 18;
@@ -454,7 +468,7 @@ export default function ConstellationCanvas({
           extra: v.theme,
           kind: "vahini" as const,
           size: Math.max(9.5, Math.min(16, 7.5 + Math.sqrt(v.chunk_count) * 0.36)),
-          color: "#f59e0b",
+          color: getVahiniStyleColor(v.style),
           fx: Math.cos(angle) * radius,
           fy: height,
           fz: Math.sin(angle) * radius,
@@ -473,7 +487,7 @@ export default function ConstellationCanvas({
           extra: c.sanskrit_terms?.join(", "),
           kind: "hub_concept" as const,
           size: Math.max(4.5, Math.min(9.5, 3.2 + c.vahini_count * 0.34)),
-          color: HUB_COLORS[idx % HUB_COLORS.length],
+          color: c.vahini_count >= 12 ? "#fbbf24" : "#f59e0b",
           fx: r * Math.sin(phi) * Math.cos(theta),
           fy: r * Math.cos(phi) * 0.75,
           fz: r * Math.sin(phi) * Math.sin(theta),
@@ -646,19 +660,44 @@ export default function ConstellationCanvas({
       starSprite.scale.set(spriteScale, spriteScale, 1);
       group.add(starSprite);
 
-      if (isFocused || isHighlighted) {
+      if (isVahini || isFocused || isHighlighted) {
         const ringSprite = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: getAstrolabeRingTexture(),
+            color: new THREE.Color(isHighlighted || isFocused ? "#fbbf24" : color),
             transparent: true,
-            opacity: 0.92,
+            opacity: isDimmed ? 0.08 : isFocused || isHighlighted ? 0.92 : 0.45,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })
         );
-        const ringScale = r * 3.6;
+        const ringScale = isVahini ? r * 4.4 : r * 3.6;
         ringSprite.scale.set(ringScale, ringScale, 1);
         group.add(ringSprite);
+      }
+
+      if (isVahini) {
+        const orbitR = r * 1.65;
+        for (let i = 0; i < 3; i++) {
+          const ang = (i * Math.PI * 2) / 3 + 0.4;
+          const sat = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: getStarTexture(color, false),
+              transparent: true,
+              opacity: isDimmed ? 0.1 : 0.85,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          const satScale = r * 0.72;
+          sat.scale.set(satScale, satScale, 1);
+          sat.position.set(
+            Math.cos(ang) * orbitR,
+            Math.sin(ang * 2) * (orbitR * 0.35),
+            Math.sin(ang) * orbitR
+          );
+          group.add(sat);
+        }
       }
 
       // Outward star-spray cluster behind each Vahini hub in Universe mode

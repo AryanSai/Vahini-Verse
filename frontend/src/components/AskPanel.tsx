@@ -1,10 +1,74 @@
 "use client";
 
 import { ArrowUpRight, Globe, MessageSquare, Send, Sparkles, X } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useState } from "react";
 import { askVahinis } from "@/lib/api";
 import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
-import type { AskResponse } from "@/lib/types";
+import type { AskCitation, AskResponse } from "@/lib/types";
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-amber-100">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={i} className="italic text-amber-200/90">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <Fragment key={i}>{part}</Fragment>;
+  });
+}
+
+function renderMarkdownAnswer(answer: string): ReactNode {
+  const lines = answer.split(/\r?\n/);
+  const blocks: ReactNode[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={keyPrefix} className="list-disc space-y-1.5 pl-4 text-slate-100">
+        {listItems.map((item, idx) => (
+          <li key={idx}>{renderInlineMarkdown(item)}</li>
+        ))}
+      </ul>
+    );
+    listItems = [];
+  };
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList(`list-${idx}`);
+      return;
+    }
+    const bulletMatch = line.match(/^(?:[-*•]|\d+\.)\s+(.+)$/);
+    if (bulletMatch) {
+      listItems.push(bulletMatch[1]);
+      return;
+    }
+    flushList(`list-${idx}`);
+    if (line.startsWith("### ") || line.startsWith("## ")) {
+      blocks.push(
+        <h4 key={idx} className="font-display pt-1 text-base font-semibold text-amber-200">
+          {renderInlineMarkdown(line.replace(/^#{2,3}\s+/, ""))}
+        </h4>
+      );
+    } else if (!line.startsWith("|")) {
+      blocks.push(<p key={idx}>{renderInlineMarkdown(line)}</p>);
+    }
+  });
+  flushList("list-end");
+  return blocks;
+}
 
 interface AskPanelProps {
   open: boolean;
@@ -28,6 +92,7 @@ export default function AskPanel({
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<AskResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeCitation, setActiveCitation] = useState<AskCitation | null>(null);
 
   if (!open) return null;
 
@@ -161,9 +226,7 @@ export default function AskPanel({
                 )}
               </div>
               <div className="space-y-2.5 text-sm leading-relaxed text-slate-100">
-                {formatPassageParagraphs(response.answer).map((para, idx) => (
-                  <p key={idx}>{para}</p>
-                ))}
+                {renderMarkdownAnswer(response.answer)}
               </div>
             </div>
 
@@ -176,13 +239,13 @@ export default function AskPanel({
                   {response.citations.map((cit) => (
                     <button
                       key={cit.chunk_id}
-                      onClick={() => onJumpToVahini(cit.vahini_id)}
+                      onClick={() => setActiveCitation(cit)}
                       className="group block w-full rounded-xl border border-slate-800/90 bg-slate-900/55 p-3 text-left transition hover:border-sky-400/50 hover:bg-slate-900/85"
                     >
                       <div className="flex items-center justify-between text-xs font-medium text-sky-300">
                         <span className="flex items-center gap-1 group-hover:text-sky-200">
                           {cit.vahini_name}
-                          <ArrowUpRight className="h-3 w-3 opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+                          <span className="text-[10px] text-amber-300/80">· Read →</span>
                         </span>
                         <span className="font-mono-telemetry text-[10px] text-slate-400">
                           p. {cit.page_start}
@@ -228,6 +291,66 @@ export default function AskPanel({
           </button>
         </div>
       </form>
+
+      {/* Full Citation Passage Modal */}
+      {activeCitation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setActiveCitation(null)}
+        >
+          <div
+            className="celestial-panel-gold relative flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-[#0b0c10] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+              <div className="min-w-0">
+                <div className="font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-amber-300">
+                  Cited Passage
+                </div>
+                <div className="font-display mt-0.5 truncate text-base font-semibold text-sky-300">
+                  {activeCitation.vahini_name}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-400">
+                  {cleanInlineText(activeCitation.section_title)} · p.{" "}
+                  {activeCitation.page_start}
+                  {activeCitation.page_end !== activeCitation.page_start
+                    ? `–${activeCitation.page_end}`
+                    : ""}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveCitation(null)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+                aria-label="Close cited passage"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-[13px] leading-[1.7] text-slate-200">
+              {formatPassageParagraphs(
+                activeCitation.text || activeCitation.snippet
+              ).map((para, idx) => (
+                <p key={idx}>{para}</p>
+              ))}
+            </div>
+            <div className="border-t border-zinc-800/80 px-5 py-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const vid = activeCitation.vahini_id;
+                  setActiveCitation(null);
+                  onJumpToVahini(vid);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 transition hover:text-amber-200"
+              >
+                <span>Open {activeCitation.vahini_name} Constellation</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

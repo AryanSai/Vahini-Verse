@@ -15,6 +15,22 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 150
 
 
+_INVALID_PERSONS = {
+    "me", "he", "she", "him", "her", "we", "us", "they", "them", "you", "it",
+    "who", "whom", "one", "man", "men", "people",
+}
+
+
+_POSITIVE_VIRTUES = {
+    "love_prema", "wisdom_jnana", "peace_prasanthi", "righteousness_dharma",
+    "truth_sathya", "nonviolence_ahimsa", "devotion_bhakti", "liberation_moksha",
+    "self_atma", "bliss_ananda", "grace_anugraha", "detachment_vairagya",
+    "discrimination_viveka", "meditation_dhyana", "service_seva",
+    "surrender_saranagathi", "faith_sraddha", "compassion_daya",
+    "purity_suddhi", "humility_vinaya", "self_realization",
+}
+
+
 def _batched(items: List[Dict[str, Any]], size: int = BATCH_SIZE):
     for i in range(0, len(items), size):
         yield items[i : i + size]
@@ -91,6 +107,10 @@ def load_graph_to_neo4j(vahini_filter: List[str] | None = None) -> None:
             break
 
     ensure_schema(embedding_dim=embedding_dim)
+
+    if not vahini_filter:
+        Neo4jManager.execute_write("MATCH ()-[r:RELATED_TO]->() DELETE r")
+        logger.info("Cleared existing RELATED_TO edges for idempotent weight calculation.")
 
     # 1. Upsert 15 Vahini Constellation nodes
     vahini_rows = [
@@ -301,7 +321,7 @@ def load_graph_to_neo4j(vahini_filter: List[str] | None = None) -> None:
 
             for person in rec.llm.persons_or_deities:
                 p_clean = person.strip()
-                if p_clean:
+                if p_clean and p_clean.lower() not in _INVALID_PERSONS and len(p_clean) >= 3:
                     person_rows.append(
                         {"chunk_id": c.chunk_id, "id": _slug(p_clean), "name": p_clean}
                     )
@@ -329,6 +349,12 @@ def load_graph_to_neo4j(vahini_filter: List[str] | None = None) -> None:
             for rel in rec.llm.relations:
                 src_id = alias_to_id.get(rel.subject.strip().lower())
                 tgt_id = alias_to_id.get(rel.target.strip().lower())
+                if (
+                    rel.relation_type == "OPPOSES"
+                    and src_id in _POSITIVE_VIRTUES
+                    and tgt_id in _POSITIVE_VIRTUES
+                ):
+                    continue
                 if src_id and tgt_id and src_id != tgt_id:
                     relation_rows.append(
                         {
@@ -425,3 +451,12 @@ def load_graph_to_neo4j(vahini_filter: List[str] | None = None) -> None:
             {"valid_ids": list(concepts.keys())},
         )
         logger.info(f"Pruned stale Concept nodes not in canonical_concepts.json: {res}")
+
+        Neo4jManager.execute_write(
+            """
+            MATCH (p:PersonOrDeity)
+            WHERE toLower(p.name) IN $invalid OR size(p.name) < 3
+            DETACH DELETE p
+            """,
+            {"invalid": list(_INVALID_PERSONS)},
+        )

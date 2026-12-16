@@ -266,6 +266,7 @@ def ask_question(
             "section_title": ch["section_title"],
             "page_start": ch["page_start"],
             "page_end": ch["page_end"],
+            "text": ch["text"],
             "snippet": ch["text"][:260] + ("..." if len(ch["text"]) > 260 else ""),
             "score": ch.get("score", 0.0),
         }

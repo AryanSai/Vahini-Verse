@@ -24,15 +24,15 @@ const LEGEND_ITEMS: LegendItem[] = [
   {
     kind: "vahini",
     label: "Vahinis",
-    color: "#f59e0b",
+    color: "#38bdf8",
     shape: "hub",
     modes: ["universe", "constellation"],
   },
   {
     kind: "hub_concept",
-    label: "Golden Core Hubs",
-    color: "#38bdf8",
-    shape: "concept-cluster",
+    label: "Core Teachings",
+    color: "#fbbf24",
+    shape: "concept",
     modes: ["universe"],
   },
   {

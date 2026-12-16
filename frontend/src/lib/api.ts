@@ -1,8 +1,10 @@
 import type {
   AskResponse,
   ConceptParagraphsResponse,
+  ConceptPathResponse,
   ConceptSearchHit,
   ConstellationResponse,
+  MetaphorExplanationResponse,
   RelationExplanationResponse,
   UniverseResponse,
 } from "./types";
@@ -55,6 +57,23 @@ export function fetchRelationExplanation(
 ): Promise<RelationExplanationResponse> {
   return fetchJson<RelationExplanationResponse>(
     `/api/concepts/${encodeURIComponent(sourceId)}/relations/${encodeURIComponent(targetId)}?relation_type=${encodeURIComponent(relationType)}`
+  );
+}
+
+export function fetchConceptPath(
+  fromId: string,
+  toId: string
+): Promise<ConceptPathResponse> {
+  return fetchJson<ConceptPathResponse>(
+    `/api/concepts/path?from_id=${encodeURIComponent(fromId)}&to_id=${encodeURIComponent(toId)}`
+  );
+}
+
+export function fetchMetaphorExplanation(
+  metaphorId: string
+): Promise<MetaphorExplanationResponse> {
+  return fetchJson<MetaphorExplanationResponse>(
+    `/api/concepts/metaphors/${encodeURIComponent(metaphorId)}`
   );
 }
 

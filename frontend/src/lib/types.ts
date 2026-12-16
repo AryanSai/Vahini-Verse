@@ -95,6 +95,12 @@ export interface VahiniGroup {
   chunks: ChunkItem[];
 }
 
+export interface LinkedEntityItem {
+  id: string;
+  name: string;
+  chunk_count: number;
+}
+
 export interface ConceptParagraphsResponse {
   concept: {
     id: string;
@@ -105,8 +111,33 @@ export interface ConceptParagraphsResponse {
     category: string;
   };
   related_concepts: RelatedConcept[];
+  metaphors?: LinkedEntityItem[];
+  scriptures?: LinkedEntityItem[];
   vahini_groups: VahiniGroup[];
   total_chunks: number;
+}
+
+export interface ConceptPathStep {
+  source_id: string;
+  source_name: string;
+  target_id: string;
+  target_name: string;
+  relation_type: string;
+  weight: number;
+}
+
+export interface ConceptPathResponse {
+  found: boolean;
+  nodes: { id: string; name: string }[];
+  steps: ConceptPathStep[];
+}
+
+export interface MetaphorExplanationResponse {
+  id: string;
+  name: string;
+  illustrates: string[];
+  explanation: string;
+  citations: RelationCitation[];
 }
 
 export interface AskCitation {
@@ -116,6 +147,7 @@ export interface AskCitation {
   section_title: string;
   page_start: number;
   page_end: number;
+  text?: string;
   snippet: string;
   score: number;
 }

@@ -221,6 +221,8 @@ def get_concept_paragraphs(
         return {"concept": None, "related_concepts": [], "vahini_groups": [], "total_chunks": 0}
 
     related: List[Dict[str, Any]] = []
+    metaphors: List[Dict[str, Any]] = []
+    scriptures: List[Dict[str, Any]] = []
     if not is_person:
         related = Neo4jManager.execute_read(
             """
@@ -231,6 +233,35 @@ def get_concept_paragraphs(
                    CASE WHEN startNode(r) = k THEN 'outgoing' ELSE 'incoming' END AS direction
             ORDER BY coalesce(r.weight, 1) DESC, other.canonical_name
             LIMIT 12
+            """,
+            {"concept_id": concept_id},
+        )
+        metaphors = Neo4jManager.execute_read(
+            """
+            MATCH (m:Metaphor)-[:ILLUSTRATES]->(k:Concept {id: $concept_id})
+            OPTIONAL MATCH (c:Chunk)-[:USES_METAPHOR]->(m)
+            RETURN m.id AS id, m.name AS name, count(DISTINCT c) AS chunk_count
+            ORDER BY chunk_count DESC, m.name
+            LIMIT 10
+            """,
+            {"concept_id": concept_id},
+        )
+        scriptures = Neo4jManager.execute_read(
+            """
+            MATCH (k:Concept {id: $concept_id})<-[:MENTIONS]-(c:Chunk)-[:CITES]->(sc:Scripture)
+            RETURN sc.id AS id, sc.name AS name, count(DISTINCT c) AS chunk_count
+            ORDER BY chunk_count DESC, sc.name
+            LIMIT 10
+            """,
+            {"concept_id": concept_id},
+        )
+    else:
+        scriptures = Neo4jManager.execute_read(
+            """
+            MATCH (p:PersonOrDeity {id: $concept_id})<-[:MENTIONS]-(c:Chunk)-[:CITES]->(sc:Scripture)
+            RETURN sc.id AS id, sc.name AS name, count(DISTINCT c) AS chunk_count
+            ORDER BY chunk_count DESC, sc.name
+            LIMIT 10
             """,
             {"concept_id": concept_id},
         )
@@ -289,8 +320,125 @@ def get_concept_paragraphs(
     return {
         "concept": concept_rows[0],
         "related_concepts": related,
+        "metaphors": metaphors,
+        "scriptures": scriptures,
         "vahini_groups": vahini_groups,
         "total_chunks": len(chunks),
+    }
+
+
+def find_concept_path(source_id: str, target_id: str) -> Dict[str, Any]:
+    """Find the shortest multi-hop RELATED_TO path (up to 4 hops) between two Concepts."""
+    if source_id == target_id:
+        return {"found": False, "nodes": [], "steps": []}
+
+    rows = Neo4jManager.execute_read(
+        """
+        MATCH (a:Concept {id: $source_id}), (b:Concept {id: $target_id}),
+              p = shortestPath((a)-[:RELATED_TO*1..4]-(b))
+        RETURN [n IN nodes(p) | {id: n.id, name: n.canonical_name}] AS nodes,
+               [r IN relationships(p) | {
+                   source_id: startNode(r).id,
+                   source_name: startNode(r).canonical_name,
+                   target_id: endNode(r).id,
+                   target_name: endNode(r).canonical_name,
+                   relation_type: r.relation_type,
+                   weight: coalesce(r.weight, 1)
+               }] AS steps
+        LIMIT 1
+        """,
+        {"source_id": source_id, "target_id": target_id},
+    )
+    if not rows:
+        return {"found": False, "nodes": [], "steps": []}
+    return {
+        "found": True,
+        "nodes": rows[0]["nodes"],
+        "steps": rows[0]["steps"],
+    }
+
+
+_METAPHOR_EXPLAIN_PROMPT = """You are a reverent, accurate scholar of Sri Sathya Sai Baba's Vahinis.
+Explain the meaning of the spiritual metaphor below and how it illustrates the connected concept(s), using ONLY the provided Vahini passages.
+Rules:
+- Explain the analogy clearly in 2-4 concise sentences.
+- Cite the Vahini name, section/chapter, and page number(s) inline, e.g. [Jnana Vahini, Section 4, p. 12].
+- If the passages only touch on the metaphor briefly, describe only what is stated without inventing details."""
+
+
+def explain_metaphor(metaphor_id: str) -> Optional[Dict[str, Any]]:
+    """Explain a Metaphor node using the Vahini passages that use it."""
+    met_rows = Neo4jManager.execute_read(
+        """
+        MATCH (m:Metaphor {id: $metaphor_id})
+        OPTIONAL MATCH (m)-[:ILLUSTRATES]->(k:Concept)
+        RETURN m.id AS id, m.name AS name,
+               collect(DISTINCT k.canonical_name) AS illustrates
+        LIMIT 1
+        """,
+        {"metaphor_id": metaphor_id},
+    )
+    if not met_rows:
+        return None
+    met = met_rows[0]
+
+    chunks = Neo4jManager.execute_read(
+        """
+        MATCH (c:Chunk)-[:USES_METAPHOR]->(m:Metaphor {id: $metaphor_id})
+        MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+        RETURN c.id AS chunk_id, c.text AS text,
+               c.page_start AS page_start, c.page_end AS page_end,
+               s.title AS section_title, v.id AS vahini_id, v.name AS vahini_name
+        ORDER BY v.name, c.page_start
+        LIMIT 5
+        """,
+        {"metaphor_id": metaphor_id},
+    )
+
+    if not chunks:
+        explanation = f"No passages were found for the metaphor '{met['name']}'."
+    else:
+        blocks = []
+        for idx, ch in enumerate(chunks, start=1):
+            pages = (
+                f"p. {ch['page_start']}"
+                if ch["page_start"] == ch["page_end"]
+                else f"pp. {ch['page_start']}–{ch['page_end']}"
+            )
+            blocks.append(
+                f"[{idx}] {ch['vahini_name']} — {ch['section_title']} ({pages}):\n{ch['text']}"
+            )
+        illustrates_str = ", ".join(met["illustrates"]) if met["illustrates"] else "spiritual truth"
+        user_msg = (
+            f"Metaphor: {met['name']}\n"
+            f"Illustrates: {illustrates_str}\n\n"
+            f"Passages:\n\n" + "\n\n---\n\n".join(blocks)
+        )
+        explanation = LLMProvider().chat(
+            system_prompt=_METAPHOR_EXPLAIN_PROMPT,
+            user_message=user_msg,
+            temperature=0.2,
+        )
+
+    citations = [
+        {
+            "chunk_id": ch["chunk_id"],
+            "vahini_id": ch["vahini_id"],
+            "vahini_name": ch["vahini_name"],
+            "section_title": ch["section_title"],
+            "page_start": ch["page_start"],
+            "page_end": ch["page_end"],
+            "text": ch["text"],
+            "snippet": ch["text"][:240] + ("..." if len(ch["text"]) > 240 else ""),
+        }
+        for ch in chunks
+    ]
+    return {
+        "id": met["id"],
+        "name": met["name"],
+        "illustrates": met["illustrates"],
+        "explanation": explanation,
+        "citations": citations,
     }
 
 
