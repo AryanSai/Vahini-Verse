@@ -1,8 +1,74 @@
+<div align="center">
+
 # VahiniVerse
 
-**A Full-Stack Hybrid Graph-RAG Engine & Interactive 15-Constellation Knowledge Graph Explorer** for Sri Sathya Sai Baba's 15 *Vahini* texts (16 PDFs, 396 sections, 3,248 passages).
+**A Seeker's Atlas of the Inner Worlds — Hybrid Graph-RAG Engine & Revolving 3D Constellation Explorer for Sri Sathya Sai Baba's 15 *Vahini* Texts**
 
-VahiniVerse transforms unstructured spiritual and philosophical texts into a unified **Neo4j Knowledge Graph** with **768-dimensional vector embeddings**, paired with a **FastAPI** hybrid retrieval backend and a **Next.js / Three.js** 3D/2D force-directed constellation explorer.
+[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Neo4j](https://img.shields.io/badge/Neo4j-Graph%20%2B%20Vector-008CC1?style=flat-square&logo=neo4j&logoColor=white)](https://neo4j.com/)
+[![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Three.js](https://img.shields.io/badge/Three.js-3D%20Constellations-000000?style=flat-square&logo=three.js&logoColor=white)](https://threejs.org/)
+
+<img src="docs/screenshots/01-hero-cover.png" alt="VahiniVerse 2.5D Parallax Opening Cover" width="100%" />
+
+</div>
+
+---
+
+## Overview
+
+**VahiniVerse** transforms Sri Sathya Sai Baba's **15 *Vahini* volumes** (16 PDFs, 396 sections, 3,248 passages) into an interconnected **Neo4j Knowledge Graph** with **768-dimensional vector embeddings**, paired with a **FastAPI** hybrid retrieval backend, a **4K 2.5D parallax storytelling homepage (`/`)**, and an interactive **3D Revolving Constellation Explorer (`/explore`)**.
+
+Instead of searching flat PDFs, seekers navigate a living night sky where each *Vahini* forms a revolving constellation, concepts link across English and Sanskrit terminology, and every AI-synthesized answer stays strictly grounded in retrieved source passages (`[Vahini Name, Section, p. X]`).
+
+---
+
+## Visual Tour
+
+### 1. 4K Multi-Plane 2.5D Parallax Storytelling (`/`)
+Scroll through five nocturnal observatory scenes (`3840x2160` multi-plane WebP layers with physical one-way transitions, optical depth, and WCAG-verified typography):
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/02-story-corpus.png" alt="A Seeker's Atlas of the Inner Worlds" />
+      <p align="center"><sub><b>The Corpus & Idea</b> — 16 volumes & 3,248 passages mapped into 7,885 concepts</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/03-grounded-rag.png" alt="Guided Directly by His Spoken Words" />
+      <p align="center"><sub><b>Grounded Hybrid Graph-RAG</b> — 768-dim vector search + 1-hop KG traversal + RRF</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/04-constellation-bridges.png" alt="Chart Paths Through Fifteen Constellations" />
+      <p align="center"><sub><b>Cross-Vahini Bridges</b> — 839 bridge concepts connecting all 15 constellations</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/05-finale.png" alt="Begin Your Journey Into the Vahinis" />
+      <p align="center"><sub><b>Finale & Launchpad</b> — Direct entry to the Constellation Explorer & Seeker's Guide</sub></p>
+    </td>
+  </tr>
+</table>
+
+### 2. Living Night-Sky Constellation Explorer (`/explore`)
+- **Revolving 3D Universe:** All 15 *Vahini* constellations and 35 shared **Core Ideas** gently orbit in a 2,200-star Three.js night sky layered over the 4K observatory backdrop.
+- **Click-to-Inspect Neighborhoods:** Zoom into any *Vahini* constellation to explore its sections, concepts, Sanskrit-English definitions, shortest paths between teachings, and source paragraphs (`ConceptDrawer`).
+- **Grounded `Ask the Vahinis` Chatbox:** Right-docked Q&A panel (`AskPanel`) that scopes to all 15 *Vahinis* or a single constellation, illuminates cited constellations in 3D, and links every claim to exact passages.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/06-constellation-explorer.png" alt="3D Revolving 15-Vahini Constellation Explorer" />
+      <p align="center"><sub><b>Revolving 15-Vahini Universe</b> — 15 Vahinis & 35 Core Ideas in a 3D night sky</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/07-ask-vahinis-chat.png" alt="Ask the Vahinis Grounded Q&A Chatbox" />
+      <p align="center"><sub><b>Ask the Vahinis</b> — Right-docked grounded Q&A illuminating cited constellations</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -13,13 +79,10 @@ VahiniVerse transforms unstructured spiritual and philosophical texts into a uni
 - **Hybrid Deterministic + LLM Knowledge Extraction (`ingestion/entity_extractor.py`)**
   - Combines deterministic glossary/italic matching with structured LLM extraction (Pydantic-validated JSON) for primary/passing concepts, practices, people/deities, scriptures, metaphors, and 6 typed semantic relationships (`LEADS_TO`, `OPPOSES`, `REQUIRES`, `MANIFESTS_AS`, `ALLEVIATES`, `CULTIVATES`).
 - **Entity Canonicalization & Deduplication (`ingestion/canonicalizer.py`)**
-  - Repairs PDF line-break hyphenation artifacts, filters noisy clause fragments, normalizes English/Sanskrit plurals and transliteration variants (e.g., `bhakthi` → `bhakti`, `sadhakas` → `sadhaka`), and maps **14,543 surface aliases** into **7,903 canonical concepts**.
+  - Repairs PDF line-break hyphenation artifacts, filters noisy clause fragments, normalizes English/Sanskrit plurals and transliteration variants (e.g., `bhakthi` -> `bhakti`, `sadhakas` -> `sadhaka`), and maps **14,543 surface aliases** into **7,903 canonical concepts**.
 - **Hybrid Vector + Graph-Hop RAG (`backend/services/rag_service.py`)**
   - Combines Neo4j cosine vector search (`gemini-embedding-001`, 768-dim) with **1-hop Knowledge Graph `RELATED_TO` traversal**, Vahini-intent scoping, and **Reciprocal Rank Fusion (RRF)** re-ranking.
   - Injects explicit Knowledge Graph concept relationships alongside passage citations (`[Vahini Name, Section, p. X]`) into LLM synthesis (Groq), with graceful concept-graph fallback.
-- **Interactive 3D/2D Constellation Explorer (`frontend/`)**
-  - Built with Next.js 15, React 19, TypeScript, Tailwind CSS v4, and `react-force-graph-3d` / `react-force-graph-2d` (Three.js).
-  - Supports zooming from the 15-Vahini macro universe into individual Vahini constellations, inspecting concept neighborhoods and source passages (`ConceptDrawer`), full-text English/Sanskrit search (`SearchBar`), and citation-linked Q&A (`AskPanel`).
 
 ---
 
@@ -34,13 +97,13 @@ flowchart LR
     Canon --> Neo4j["Neo4j Graph + Vector Index"]
     Embedder --> Neo4j
 
-    User["User Query"] --> API["FastAPI Backend"]
+    User["Seeker Query"] --> API["FastAPI Backend"]
     API --> Vector["Cosine Vector Search"]
     API --> Graph["1-Hop KG Traversal"]
     Vector --> RRF["Reciprocal Rank Fusion"]
     Graph --> RRF
     RRF --> LLM["Groq LLM (Cited Synthesis)"]
-    LLM --> UI["Next.js + Three.js Explorer"]
+    LLM --> UI["Next.js 15 + Three.js Explorer"]
 ```
 
 ---
@@ -76,20 +139,15 @@ To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse inc
 2. **Layer 2 — LLM-as-a-Judge Extraction Accuracy:** Scores a stratified sample of chunks across all Vahinis for entity precision (**4.43 / 5**), entity recall (**3.07 / 5**), and relation accuracy (**3.36 / 5**).
 3. **Layer 3 — End-to-End Hybrid RAG Benchmark:** Evaluates retrieval Vahini hit rate, answer faithfulness, and relevance across single-Vahini and cross-Vahini synthesis questions.
 
-### Key Fixes Driven by Evaluation
-- **Pruned Stale & Noisy Concepts (`ingestion/neo4j_loader.py`):** Added automatic `DETACH DELETE` pruning of stale `Concept` nodes not present in `canonical_concepts.json` during full loads.
-- **Expanded Canonicalization (`ingestion/canonicalizer.py`):** Added UK/US spelling normalization (`-isation` → `-ization`), PDF hyphenation repair, noise/clause filtering, and additional curated spiritual concept clusters.
-- **Grounded KG Prompting (`backend/services/rag_service.py`):** Constrained the LLM to cite Knowledge Graph relationships only when corroborated by retrieved passages, and added Vahini-intent scoping + Reciprocal Rank Fusion (RRF).
-
 | Metric | Before | After |
 | :--- | :---: | :---: |
-| **Neo4j `Concept` nodes** | 10,419 | **7,885** (−2,538 stale/noisy pruned) |
+| **Neo4j `Concept` nodes** | 10,419 | **7,885** (-2,538 stale/noisy pruned) |
 | **Stale concepts in Neo4j** | 2,516 | **0** |
 | **Zero-chunk orphan concepts** | 1,495 | **933** |
 | **Singleton concepts** | 6,423 | **4,834** |
 | **RAG Vahini Hit Rate (8 Qs)** | 87.5% | **87.5%** |
-| **RAG Faithfulness (1–5)** | 3.88 | **5.00** |
-| **RAG Relevance (1–5)** | 4.75 | **5.00** |
+| **RAG Faithfulness (1-5)** | 3.88 | **5.00** |
+| **RAG Relevance (1-5)** | 4.75 | **5.00** |
 
 ---
 
@@ -99,25 +157,16 @@ To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse inc
 VahiniVerse/
 ├── data/                  # 16 source Vahini PDFs
 ├── ingestion/             # Modular ETL pipeline (parse -> extract -> canonicalize -> embed -> load)
-│   ├── pdf_parser.py
-│   ├── chunker.py
-│   ├── glossary_extractor.py
-│   ├── entity_extractor.py
-│   ├── canonicalizer.py
-│   ├── embedder.py
-│   ├── neo4j_loader.py
-│   └── run_pipeline.py
 ├── evaluation/            # 3-layer KG structural, extraction, and RAG evaluation suite
-│   └── evaluate_kg.py
 ├── providers/             # Swappable LLM, Embedding, and Neo4j drivers
 ├── backend/               # FastAPI service (graph, concepts, and hybrid Q&A routers)
-│   ├── main.py
-│   ├── routers/
-│   └── services/
-├── frontend/              # Next.js + Three.js 3D/2D Constellation Explorer
-│   └── src/components/
-├── tests/                 # Pytest unit tests for parser, chunker, canonicalizer, and RAG
-└── pyproject.toml
+├── frontend/              # Next.js 15 + 4K 2.5D Parallax Homepage + Three.js Explorer
+│   ├── public/assets/     # 4K multi-plane WebP scene & foreground layers
+│   └── src/
+│       ├── app/           # / (Parallax Landing) and /explore (Constellation Explorer)
+│       └── components/    # ParallaxLanding, ConstellationCanvas, AskPanel, ConceptDrawer, SearchBar
+├── docs/screenshots/      # Visual tour captures
+└── tests/                 # Pytest unit tests for parser, chunker, canonicalizer, and RAG
 ```
 
 ---
@@ -128,10 +177,6 @@ VahiniVerse/
 Copy `.env.example` to `.env` and configure your Neo4j instance, Groq API key, and Gemini API key:
 ```bash
 cp .env.example .env
-```
-
-Install Python dependencies (with `uv` or `pip`):
-```bash
 uv sync
 ```
 
@@ -144,21 +189,22 @@ python -m ingestion.run_pipeline --step embed
 python -m ingestion.run_pipeline --step load
 ```
 
-### 3. Start the Backend API
+### 3. Start the Backend API & Frontend
 ```bash
+# Terminal 1: FastAPI backend
 uvicorn backend.main:app --reload --port 8000
-```
 
-### 4. Start the Frontend Explorer
-```bash
-cd frontend
-npm install
-npm run dev
+# Terminal 2: Next.js frontend
+cd frontend && npm install && npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to explore the 15 constellations and ask questions.
+Open `http://localhost:3000` for the 2.5D Parallax Homepage and `http://localhost:3000/explore` for the Revolving Constellation Explorer.
 
-### 5. Run Tests & Evaluation
-```bash
-pytest -q
-python -m evaluation.evaluate_kg --sample-chunks 15 --run-rag
-```
+---
+
+## Author
+
+Built by **Aryan Sai** — AI engineer and alumnus of Sri Sathya Sai Educational Institutions.
+
+- **GitHub:** [github.com/AryanSai/Vahini-Verse](https://github.com/AryanSai/Vahini-Verse)
+- **Profile:** [@AryanSai](https://github.com/AryanSai)
+- **LinkedIn:** [linkedin.com/in/aryansai](https://www.linkedin.com/in/aryansai/)

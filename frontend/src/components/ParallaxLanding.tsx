@@ -884,7 +884,7 @@ export default function ParallaxLanding() {
             </h4>
             <p className="mt-1.5">
               Built by <strong className="text-amber-100">Aryan Sai</strong>, an
-              AI engineer and alumnus of Sathya Sai Educational Institutions,
+              AI engineer and alumnus of Sri Sathya Sai Educational Institutions,
               exploring how knowledge graphs, hybrid retrieval, and interactive
               3D interfaces can make timeless texts more approachable and
               verifiable.
