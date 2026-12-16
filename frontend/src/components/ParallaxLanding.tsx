@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, Compass, Layers, Sparkles, X } from "lucide-react";
+import { ArrowRight, BookOpen, Compass, ExternalLink, Layers, Sparkles, User, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import "@/app/parallax.css";
@@ -33,6 +33,7 @@ export default function ParallaxLanding() {
   const loaderRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const aboutDialogRef = useRef<HTMLDialogElement>(null);
 
   // Scene refs
   const s1Ref = useRef<HTMLDivElement>(null);
@@ -126,7 +127,7 @@ export default function ParallaxLanding() {
         el.style.visibility = "visible";
         const baseTranslate =
           el.classList.contains("vv-beat--center-top") ||
-          el.classList.contains("vv-beat--finale")
+            el.classList.contains("vv-beat--finale")
             ? "translateX(-50%) "
             : "";
         el.style.transform = `${baseTranslate}translate3d(0, ${tyPx.toFixed(1)}px, 0)`;
@@ -458,7 +459,7 @@ export default function ParallaxLanding() {
       const allImgs = Array.from(document.querySelectorAll<HTMLImageElement>(".vv-layer"));
       allImgs.forEach((img) => {
         if (!beat0Imgs.includes(img) && typeof img.decode === "function") {
-          img.decode().catch(() => {});
+          img.decode().catch(() => { });
         }
       });
 
@@ -674,7 +675,7 @@ export default function ParallaxLanding() {
           <h2 className="vv-headline">A Seeker&apos;s Atlas of the Inner Worlds</h2>
           <p className="vv-body">
             Sri Sathya Sai Baba&apos;s fifteen Vahini discourses are rivers of
-            wisdom for those journeying inward. VahiniVerse charts their sixteen
+            wisdom for those journeying inward. VahiniVerse charts these sixteen
             volumes and 3,248 passages into a living sky of 7,885 canonical
             concepts, showing how devotion, dharma, and self-inquiry illuminate
             one another.
@@ -718,6 +719,25 @@ export default function ParallaxLanding() {
               className="vv-btn-ghost"
             >
               The Seeker&apos;s Guide
+            </button>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="https://github.com/AryanSai/Vahini-Verse"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="vv-btn-ghost"
+            >
+              GitHub
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => aboutDialogRef.current?.showModal()}
+              className="vv-btn-ghost"
+            >
+              <User className="h-3.5 w-3.5" />
+              About Project &amp; Me
             </button>
           </div>
         </section>
@@ -818,6 +838,100 @@ export default function ParallaxLanding() {
           <Link href="/explore" className="vv-btn-primary">
             <Sparkles className="h-4 w-4" />
             Open Constellation Explorer
+          </Link>
+        </div>
+      </dialog>
+
+      {/* Native Dialog Modal: About the Project & Creator */}
+      <dialog ref={aboutDialogRef} className="vv-dialog">
+        <div className="flex items-start justify-between gap-4 border-b border-amber-400/20 pb-4">
+          <div>
+            <h3 className="font-display text-2xl font-semibold text-amber-100">
+              About VahiniVerse &amp; Creator
+            </h3>
+            <p className="mt-1 text-sm text-slate-300">
+              Project vision, engineering stack, and the builder behind it
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => aboutDialogRef.current?.close()}
+            className="rounded-lg border border-slate-700/70 p-1.5 text-slate-300 hover:border-amber-400/50 hover:text-amber-100"
+            aria-label="Close About dialog"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-5 text-sm leading-relaxed text-slate-300">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/55 p-4">
+            <h4 className="font-display text-lg font-semibold text-amber-200">
+              Why VahiniVerse Exists
+            </h4>
+            <p className="mt-1.5">
+              Sri Sathya Sai Baba&apos;s fifteen <em>Vahini</em> volumes span hundreds
+              of pages of spiritual philosophy, parables, and scriptural
+              commentary. VahiniVerse was created to help seekers explore these
+              teachings as a connected universe rather than isolated PDFs:
+              every concept, Sanskrit term, metaphor, and citation is linked in
+              Neo4j so answers remain grounded in the original source passages.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-900/55 p-4">
+            <h4 className="font-display text-lg font-semibold text-amber-200">
+              About Me
+            </h4>
+            <p className="mt-1.5">
+              Built by <strong className="text-amber-100">Aryan Sai</strong>, an
+              AI engineer and alumnus of Sathya Sai Educational Institutions,
+              exploring how knowledge graphs, hybrid retrieval, and interactive
+              3D interfaces can make timeless texts more approachable and
+              verifiable.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              <a
+                href="https://github.com/AryanSai/Vahini-Verse"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="vv-btn-ghost"
+              >
+                Vahini-Verse on GitHub
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href="https://github.com/AryanSai"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="vv-btn-ghost"
+              >
+                @AryanSai
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href="https://www.linkedin.com/in/aryansai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="vv-btn-ghost"
+              >
+                LinkedIn
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 pt-4">
+          <button
+            type="button"
+            onClick={() => aboutDialogRef.current?.close()}
+            className="vv-btn-ghost"
+          >
+            Close
+          </button>
+          <Link href="/explore" className="vv-btn-primary">
+            Begin the Quest
+            <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </dialog>
