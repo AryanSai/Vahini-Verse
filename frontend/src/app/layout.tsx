@@ -26,7 +26,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased h-screen w-screen overflow-hidden">
+      <body className="antialiased min-h-screen overflow-x-hidden">
         {children}
       </body>
     </html>

@@ -5,20 +5,19 @@
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --cosmic-bg: #07080b;
-  --cosmic-nebula: #0c0e14;
-  --starlight-gold: #fbbf24;
-  --starlight-pale: #fde68a;
-  --celestial-cyan: #38bdf8;
-  --hud-surface: rgba(12, 13, 18, 0.84);
-  --hud-border: rgba(251, 191, 36, 0.22);
+  --cosmic-bg: #060811;
+  --cosmic-nebula: #0b0f1c;
+  --starlight-gold: #f6c453;
+  --starlight-pale: #f4efe6;
+  --celestial-cyan: #5cc8ff;
+  --hud-surface: rgba(11, 15, 28, 0.86);
+  --hud-border: rgba(246, 196, 83, 0.28);
 }
 
 body {
-  background: radial-gradient(circle at 50% 45%, #10121a 0%, #07080b 65%, #040507 100%);
-  color: #f1f5f9;
+  background: radial-gradient(circle at 50% 42%, #0e1428 0%, #060811 68%, #04060d 100%);
+  color: #f4efe6;
   font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  overflow: hidden;
 }
 
 .font-display {

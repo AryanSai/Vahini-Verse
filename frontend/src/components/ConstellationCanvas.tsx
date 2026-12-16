@@ -365,16 +365,17 @@ export default function ConstellationCanvas({
     const group = new THREE.Group();
     group.name = "vahiniverse-obsidian-sky";
 
-    const starCount = 1400;
+    const starCount = 2200;
     const pos = new Float32Array(starCount * 3);
     const col = new Float32Array(starCount * 3);
     const palette = [
-      new THREE.Color("#ffffff"),
+      new THREE.Color("#f4efe6"),
       new THREE.Color("#fde68a"),
       new THREE.Color("#bae6fd"),
+      new THREE.Color("#a5b4fc"),
     ];
     for (let i = 0; i < starCount; i++) {
-      const r = 750 + Math.random() * 1400;
+      const r = 680 + Math.random() * 1550;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -393,24 +394,36 @@ export default function ConstellationCanvas({
       new THREE.Points(
         starGeom,
         new THREE.PointsMaterial({
-          size: 1.6,
+          size: 1.85,
           vertexColors: true,
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.68,
           depthWrite: false,
         })
       )
     );
 
     if (mode === "universe") {
-      group.add(createOrbitalRing(225, "#fbbf24", 0.08));
+      group.add(createOrbitalRing(225, "#fbbf24", 0.14));
+      group.add(createOrbitalRing(315, "#38bdf8", 0.06));
     } else {
-      group.add(createOrbitalRing(102, "#38bdf8", 0.1));
-      group.add(createOrbitalRing(198, "#fbbf24", 0.07));
+      group.add(createOrbitalRing(102, "#38bdf8", 0.14));
+      group.add(createOrbitalRing(198, "#fbbf24", 0.1));
     }
 
     scene.add(group);
     backdropGroupRef.current = group;
+
+    let rafId = 0;
+    const animateSky = () => {
+      if (backdropGroupRef.current) {
+        backdropGroupRef.current.rotation.y += 0.00012;
+        backdropGroupRef.current.rotation.x += 0.00002;
+      }
+      rafId = requestAnimationFrame(animateSky);
+    };
+    rafId = requestAnimationFrame(animateSky);
+    return () => cancelAnimationFrame(rafId);
   }, [mode, universe, constellation]);
 
   // Configure OrbitControls auto-rotate
@@ -420,7 +433,7 @@ export default function ConstellationCanvas({
     const controls = fg.controls?.();
     if (controls) {
       controls.autoRotate = autoOrbit && !clickedNodeId;
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = mode === "universe" ? 0.28 : 0.2;
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
     }
@@ -601,6 +614,65 @@ export default function ConstellationCanvas({
       : [];
     return { nodes: visibleNodes, links: visibleLinks };
   }, [rawGraph, visibleKinds, showLines]);
+
+  // Continuous 3D orbital & vertical motion for all constellations and stars
+  useEffect(() => {
+    if (!autoOrbit || clickedNodeId) return;
+    let rafId = 0;
+    const start = performance.now();
+
+    const animateNodes = (now: number) => {
+      const t = (now - start) * 0.001;
+      for (const n of graphData.nodes) {
+        if (n.kind === "vahini" && mode === "constellation") continue;
+        const anyN = n as CanvasNode & {
+          _bx?: number;
+          _by?: number;
+          _bz?: number;
+          _phase?: number;
+        };
+        if (anyN._bx === undefined) {
+          anyN._bx = anyN.fx ?? anyN.x ?? 0;
+          anyN._by = anyN.fy ?? anyN.y ?? 0;
+          anyN._bz = anyN.fz ?? anyN.z ?? 0;
+          anyN._phase = Math.atan2(anyN._bz, anyN._bx);
+        }
+        const bx = anyN._bx;
+        const by = anyN._by ?? 0;
+        const bz = anyN._bz ?? 0;
+        const phase = anyN._phase ?? 0;
+
+        // Gentle meditative orbital speeds & directions per tier
+        const speed =
+          n.kind === "vahini"
+            ? 0.025
+            : n.kind === "hub_concept"
+              ? -0.035
+              : n.kind === "section"
+                ? 0.03
+                : -0.02;
+        const angle = t * speed;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+
+        const nx = bx * cosA - bz * sinA;
+        const nz = bx * sinA + bz * cosA;
+        const bobAmp = n.kind === "vahini" ? 7 : 5;
+        const ny = by + Math.sin(t * 0.35 + phase * 2) * bobAmp;
+
+        anyN.fx = nx;
+        anyN.fy = ny;
+        anyN.fz = nz;
+        anyN.x = nx;
+        anyN.y = ny;
+        anyN.z = nz;
+      }
+      rafId = requestAnimationFrame(animateNodes);
+    };
+
+    rafId = requestAnimationFrame(animateNodes);
+    return () => cancelAnimationFrame(rafId);
+  }, [autoOrbit, clickedNodeId, mode, graphData]);
 
   // Active focus node: hover takes priority, otherwise clicked node
   const focusNodeId = hoveredNodeId ?? clickedNodeId;
@@ -799,13 +871,29 @@ export default function ConstellationCanvas({
   );
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 overflow-hidden bg-[#060811]">
+      {/* Homepage 4K observatory backdrop in rich, less-transparent mode */}
+      <img
+        src={
+          mode === "universe"
+            ? "/assets/layers/s1-scene-3840.webp"
+            : "/assets/layers/s5-scene-3840.webp"
+        }
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 transition-opacity duration-700"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(6,8,17,0.28)_0%,rgba(6,8,17,0.58)_65%,rgba(4,6,13,0.82)_100%)]"
+      />
       <ForceGraph3D
         ref={fgRef}
         width={dimensions.width}
         height={dimensions.height}
         graphData={graphData}
-        backgroundColor="#07080b"
+        backgroundColor="rgba(0,0,0,0)"
+        cooldownTime={Infinity}
         showNavInfo={false}
         nodeThreeObject={buildNodeObject}
         linkColor={(link) => {
@@ -816,16 +904,16 @@ export default function ConstellationCanvas({
 
           if (focusNodeId) {
             return srcId === focusNodeId || tgtId === focusNodeId
-              ? "rgba(251, 191, 36, 0.88)"
-              : "rgba(226, 232, 240, 0.04)";
+              ? "rgba(246, 196, 83, 0.9)"
+              : "rgba(244, 239, 230, 0.04)";
           }
           if (highlightSet.size > 0 && highlightSet.has(srcId)) {
-            return "rgba(251, 191, 36, 0.82)";
+            return "rgba(246, 196, 83, 0.85)";
           }
           if (l.isAsterism) {
-            return "rgba(56, 189, 248, 0.28)";
+            return "rgba(92, 200, 255, 0.34)";
           }
-          return "rgba(226, 232, 240, 0.13)";
+          return "rgba(246, 196, 83, 0.22)";
         }}
         linkWidth={(link) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

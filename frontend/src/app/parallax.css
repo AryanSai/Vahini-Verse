@@ -1,0 +1,293 @@
+/* VahiniVerse 2.5D Parallax Stage */
+.vv-scroll-track {
+  position: relative;
+  height: 600vh;
+  width: 100%;
+  background: #060811;
+}
+
+.vv-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #060811;
+  user-select: none;
+}
+
+/* Shared 16:9 cover-sized container with ~8% overscan so pointer & scroll parallax never expose edges */
+.vv-stage-16x9 {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(108vw, calc(108dvh * 16 / 9));
+  height: max(108dvh, calc(108vw * 9 / 16));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.vv-scene {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+.vv-scene.is-active {
+  visibility: visible;
+}
+
+.vv-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+/* Z-sandwiched monumental cover title */
+.vv-cover-title-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(4rem, 12dvh, 8.5rem);
+  pointer-events: none;
+}
+
+.vv-cover-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 0.94;
+  font-size: clamp(3.8rem, min(11.5vw, 18dvh), 10.75rem);
+  color: #f4efe6;
+  text-shadow: none;
+  margin: 0;
+  text-align: center;
+}
+
+/* Minimal bar-free corner header (hidden at p = 0) */
+.vv-corner-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1.25rem, 3.2dvh, 2.25rem) clamp(1.5rem, 4.5vw, 3.5rem);
+  background: transparent;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 280ms ease, visibility 280ms ease;
+}
+
+.vv-corner-header.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.vv-wordmark {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #f4efe6;
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+
+.vv-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.vv-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(244, 239, 230, 0.34);
+  background: rgba(9, 12, 22, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 0.52rem 1.05rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #f4efe6;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.vv-btn-ghost:hover {
+  border-color: rgba(246, 196, 83, 0.72);
+  background: rgba(14, 19, 34, 0.82);
+}
+
+.vv-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid #f6c453;
+  background: #f6c453;
+  padding: 0.54rem 1.2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0b0e18;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.vv-btn-primary:hover {
+  background: #ffd573;
+  transform: translateY(-1px);
+}
+
+/* Story beat typography blocks */
+.vv-copy-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.vv-beat {
+  position: absolute;
+  max-width: min(31rem, 84vw);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.vv-beat.is-visible {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.vv-beat--left {
+  left: clamp(2rem, 6vw, 6.5rem);
+  top: clamp(5.25rem, 16dvh, 9.5rem);
+  text-align: left;
+}
+
+.vv-beat--right {
+  right: clamp(2rem, 6vw, 6.5rem);
+  top: clamp(5.25rem, 16dvh, 9.5rem);
+  text-align: left;
+}
+
+.vv-beat--center-top {
+  left: 50%;
+  top: clamp(4.75rem, 14dvh, 8.25rem);
+  transform: translateX(-50%);
+  max-width: min(40rem, 88vw);
+  text-align: center;
+}
+
+.vv-beat--finale {
+  left: 50%;
+  top: clamp(5.5rem, 23dvh, 12rem);
+  transform: translateX(-50%);
+  max-width: min(38rem, 86vw);
+  text-align: center;
+}
+
+.vv-headline {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(2.15rem, min(4.2vw, 6.6dvh), 3.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+  color: #f4efe6;
+  margin: 0 0 clamp(0.75rem, 1.8dvh, 1.15rem);
+  text-shadow: none;
+}
+
+.vv-body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: clamp(0.95rem, min(1.25vw, 2.25dvh), 1.125rem);
+  line-height: 1.6;
+  color: #dfe5f0;
+  margin: 0;
+  text-shadow: none;
+}
+
+.vv-finale-actions {
+  margin-top: clamp(1.25rem, 3dvh, 1.85rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+/* Boot loader */
+#stage-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #060811;
+  color: #f4efe6;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  transition: opacity 320ms ease, visibility 320ms ease;
+}
+
+#stage-loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Native dialog modal */
+.vv-dialog {
+  margin: auto;
+  max-width: min(44rem, 92vw);
+  width: 100%;
+  max-height: 86dvh;
+  overflow-y: auto;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(246, 196, 83, 0.28);
+  background: #0b0f1c;
+  color: #f4efe6;
+  padding: clamp(1.5rem, 3.5vw, 2.5rem);
+  box-shadow: 0 28px 80px rgba(3, 5, 12, 0.85);
+}
+
+.vv-dialog::backdrop {
+  background: rgba(4, 6, 13, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 768px) {
+  .vv-beat--left,
+  .vv-beat--right {
+    left: 1.5rem;
+    right: 1.5rem;
+    top: 5.5rem;
+    max-width: none;
+  }
+
+  .vv-beat--center-top,
+  .vv-beat--finale {
+    left: 1.5rem;
+    right: 1.5rem;
+    transform: none;
+    max-width: none;
+  }
+}

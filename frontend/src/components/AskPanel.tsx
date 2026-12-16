@@ -118,7 +118,7 @@ export default function AskPanel({
   };
 
   return (
-    <aside className="celestial-panel-gold fixed bottom-4 left-4 top-[108px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-xl bg-[#0b0c10]/92">
+    <aside className="celestial-panel-gold fixed bottom-4 right-4 top-[84px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-2xl bg-[#0b0f1c]/92">
       {/* Header */}
       <div className="border-b border-zinc-800/80 px-5 py-3.5">
         <div className="flex items-center justify-between">

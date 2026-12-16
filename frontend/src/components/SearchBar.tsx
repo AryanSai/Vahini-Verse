@@ -76,8 +76,8 @@ export default function SearchBar({ onSelectConcept }: SearchBarProps) {
 
   return (
     <div ref={containerRef} className="relative w-full max-w-xs sm:max-w-sm">
-      <div className="flex items-center gap-2 rounded-lg border border-zinc-800/90 bg-[#0e1016]/90 px-3 py-1.5 transition focus-within:border-amber-400/60">
-        <Search className="h-4 w-4 shrink-0 text-amber-400/90" />
+      <div className="flex items-center gap-2 rounded-full border border-[#f4efe6]/20 bg-[#0b0f1c]/85 px-3.5 py-1.5 backdrop-blur-md transition focus-within:border-[#f6c453]/65">
+        <Search className="h-4 w-4 shrink-0 text-[#f6c453]" />
         <input
           ref={inputRef}
           type="text"
@@ -87,7 +87,7 @@ export default function SearchBar({ onSelectConcept }: SearchBarProps) {
           }}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search stars & Sanskrit concepts (prema, jnana)..."
-          className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400/80 focus:outline-none"
+          className="w-full bg-transparent text-sm text-[#f4efe6] placeholder-[#f4efe6]/45 focus:outline-none"
         />
         {query ? (
           <button

@@ -30,7 +30,7 @@ const LEGEND_ITEMS: LegendItem[] = [
   },
   {
     kind: "hub_concept",
-    label: "Core Teachings",
+    label: "Core Ideas",
     color: "#fbbf24",
     shape: "concept",
     modes: ["universe"],
