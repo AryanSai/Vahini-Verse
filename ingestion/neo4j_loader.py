@@ -413,3 +413,15 @@ def load_graph_to_neo4j(vahini_filter: List[str] | None = None) -> None:
             f"Loaded {spec.name}: {len(sections)} sections, {len(chunks)} chunks, "
             f"{len(mention_rows)} mentions, {len(relation_rows)} concept relations."
         )
+
+    if not vahini_filter:
+        res = Neo4jManager.execute_write(
+            """
+            MATCH (k:Concept)
+            WHERE NOT k.id IN $valid_ids
+            DETACH DELETE k
+            RETURN count(*) AS deleted
+            """,
+            {"valid_ids": list(concepts.keys())},
+        )
+        logger.info(f"Pruned stale Concept nodes not in canonical_concepts.json: {res}")

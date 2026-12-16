@@ -1,24 +1,54 @@
 "use client";
 
-import { ArrowUpRight, BookOpen, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookOpen, GitBranch, Sparkles, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
-import type { ConceptParagraphsResponse } from "@/lib/types";
+import type {
+  ConceptParagraphsResponse,
+  RelationCitation,
+  RelationExplanationResponse,
+} from "@/lib/types";
 
 interface ConceptDrawerProps {
   data: ConceptParagraphsResponse | null;
   loading: boolean;
+  relationData: RelationExplanationResponse | null;
+  relationLoading: boolean;
+  previousConceptName?: string | null;
+  onBack?: () => void;
   onClose: () => void;
   onSelectConcept: (conceptId: string) => void;
+  onSelectRelation: (
+    sourceId: string,
+    targetId: string,
+    relationType: string,
+    otherConceptId: string
+  ) => void;
+  onClearRelation: () => void;
   onJumpToVahini: (vahiniId: string) => void;
 }
 
 export default function ConceptDrawer({
   data,
   loading,
+  relationData,
+  relationLoading,
+  previousConceptName,
+  onBack,
   onClose,
   onSelectConcept,
+  onSelectRelation,
+  onClearRelation,
   onJumpToVahini,
 }: ConceptDrawerProps) {
+  const [activeEvidence, setActiveEvidence] = useState<RelationCitation | null>(
+    null
+  );
+
+  useEffect(() => {
+    setActiveEvidence(null);
+  }, [relationData, data?.concept.id]);
+
   if (!loading && !data) return null;
 
   return (
@@ -26,6 +56,16 @@ export default function ConceptDrawer({
       {/* Header */}
       <div className="flex items-start justify-between border-b border-zinc-800/80 px-5 py-4">
         <div className="min-w-0">
+          {previousConceptName && onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-2 inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-amber-300 transition hover:border-amber-400/60 hover:text-amber-200"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              <span>Back to {previousConceptName}</span>
+            </button>
+          )}
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-amber-400" />
             <span className="font-mono-telemetry text-[10px] font-medium uppercase tracking-widest text-amber-300/85">
@@ -90,17 +130,137 @@ export default function ConceptDrawer({
                   Connected Stars ({data.related_concepts.length})
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {data.related_concepts.map((rel, i) => (
-                    <button
-                      key={`${rel.id}-${i}`}
-                      onClick={() => onSelectConcept(rel.id)}
-                      className="rounded-full border border-slate-700/80 bg-slate-900/85 px-3 py-1 text-xs text-slate-200 transition hover:border-amber-400/60 hover:bg-amber-500/10 hover:text-amber-200"
-                    >
-                      <span className="text-slate-400">{rel.relation_type}:</span>{" "}
-                      {rel.name}
-                    </button>
-                  ))}
+                  {data.related_concepts.map((rel, i) => {
+                    const srcId =
+                      rel.direction === "outgoing" ? data.concept.id : rel.id;
+                    const tgtId =
+                      rel.direction === "outgoing" ? rel.id : data.concept.id;
+                    const isActive =
+                      relationData &&
+                      relationData.source.id === srcId &&
+                      relationData.target.id === tgtId &&
+                      relationData.relation_type === rel.relation_type;
+
+                    return (
+                      <button
+                        key={`${rel.id}-${i}`}
+                        onClick={() =>
+                          onSelectRelation(srcId, tgtId, rel.relation_type, rel.id)
+                        }
+                        title={
+                          rel.direction === "outgoing"
+                            ? `${data.concept.name} ${rel.relation_type} ${rel.name} (click to explain)`
+                            : `${rel.name} ${rel.relation_type} ${data.concept.name} (click to explain)`
+                        }
+                        className={`rounded-full border px-3 py-1 text-xs transition ${
+                          isActive
+                            ? "border-amber-400 bg-amber-500/20 text-amber-100"
+                            : "border-slate-700/80 bg-slate-900/85 text-slate-200 hover:border-amber-400/60 hover:bg-amber-500/10 hover:text-amber-200"
+                        }`}
+                      >
+                        {rel.direction === "outgoing" ? (
+                          <span className="text-amber-300/85">{rel.relation_type} →</span>
+                        ) : (
+                          <span className="text-sky-300/85">← {rel.relation_type}</span>
+                        )}{" "}
+                        {rel.name}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+            )}
+
+            {(relationLoading || relationData) && (
+              <div className="rounded-xl border border-amber-500/35 bg-[#12141b]/95 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-amber-300">
+                    <GitBranch className="h-3.5 w-3.5" />
+                    <span>Relationship Insight</span>
+                  </div>
+                  <button
+                    onClick={onClearRelation}
+                    className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+                    aria-label="Close relationship insight"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {relationLoading ? (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-slate-300">
+                    <Sparkles className="animate-pulse-star h-3.5 w-3.5 text-amber-400" />
+                    <span>Reading evidence passages to explain this connection...</span>
+                  </div>
+                ) : relationData ? (
+                  <div className="mt-2.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-100">
+                      <span className="rounded bg-slate-800 px-2 py-0.5 text-amber-200">
+                        {relationData.source.name}
+                      </span>
+                      <span className="font-mono-telemetry text-[10px] text-amber-400">
+                        —[{relationData.relation_type}]→
+                      </span>
+                      <span className="rounded bg-slate-800 px-2 py-0.5 text-sky-200">
+                        {relationData.target.name}
+                      </span>
+                    </div>
+
+                    <p className="text-[13px] leading-relaxed text-slate-200">
+                      {cleanInlineText(relationData.explanation)}
+                    </p>
+
+                    {relationData.citations.length > 0 && (
+                      <div className="space-y-1.5 border-t border-zinc-800/80 pt-2">
+                        <div className="font-mono-telemetry text-[10px] uppercase tracking-wider text-slate-400">
+                          Evidence ({relationData.citations.length})
+                        </div>
+                        {relationData.citations.map((cit) => (
+                          <button
+                            key={cit.chunk_id}
+                            type="button"
+                            onClick={() => setActiveEvidence(cit)}
+                            className="w-full rounded-lg border border-zinc-800/80 bg-[#090a0f]/80 px-2.5 py-2 text-left text-[11px] text-slate-300 transition hover:border-amber-400/50 hover:bg-[#11131b]"
+                          >
+                            <div className="flex items-center justify-between gap-2 font-medium text-sky-300">
+                              <span className="truncate">
+                                {cit.vahini_name} · {cleanInlineText(cit.section_title)} (p. {cit.page_start})
+                              </span>
+                              <span className="shrink-0 text-[10px] text-amber-300/80">
+                                Read →
+                              </span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-slate-400">
+                              {cleanInlineText(cit.snippet)}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="pt-1">
+                      <button
+                        onClick={() => {
+                          const otherId =
+                            relationData.source.id === data.concept.id
+                              ? relationData.target.id
+                              : relationData.source.id;
+                          onSelectConcept(otherId);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 transition hover:text-amber-200"
+                      >
+                        <span>
+                          Open{" "}
+                          {relationData.source.id === data.concept.id
+                            ? relationData.target.name
+                            : relationData.source.name}{" "}
+                          Dossier
+                        </span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
 
@@ -170,6 +330,52 @@ export default function ConceptDrawer({
           </>
         ) : null}
       </div>
+
+      {/* Full Evidence Passage Pop-up Modal */}
+      {activeEvidence && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setActiveEvidence(null)}
+        >
+          <div
+            className="celestial-panel-gold relative flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-[#0b0c10] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+              <div className="min-w-0">
+                <div className="font-mono-telemetry text-[10px] font-semibold uppercase tracking-widest text-amber-300">
+                  Evidence Passage
+                </div>
+                <div className="font-display mt-0.5 truncate text-base font-semibold text-sky-300">
+                  {activeEvidence.vahini_name}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-400">
+                  {cleanInlineText(activeEvidence.section_title)} · p.{" "}
+                  {activeEvidence.page_start}
+                  {activeEvidence.page_end !== activeEvidence.page_start
+                    ? `–${activeEvidence.page_end}`
+                    : ""}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveEvidence(null)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+                aria-label="Close evidence passage"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-[13px] leading-[1.7] text-slate-200">
+              {formatPassageParagraphs(
+                activeEvidence.text || activeEvidence.snippet
+              ).map((para, idx) => (
+                <p key={idx}>{para}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

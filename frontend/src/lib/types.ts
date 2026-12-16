@@ -72,6 +72,7 @@ export interface RelatedConcept {
   name: string;
   relation_type: string;
   direction: "outgoing" | "incoming";
+  weight?: number;
 }
 
 export interface ChunkItem {
@@ -124,4 +125,25 @@ export interface AskResponse {
   citations: AskCitation[];
   highlighted_vahinis: string[];
   retrieval_mode: string;
+}
+
+export interface RelationCitation {
+  chunk_id: string;
+  vahini_id: string;
+  vahini_name: string;
+  section_title: string;
+  page_start: number;
+  page_end: number;
+  text?: string;
+  snippet: string;
+}
+
+export interface RelationExplanationResponse {
+  source: { id: string; name: string };
+  target: { id: string; name: string };
+  relation_type: string;
+  weight: number;
+  explanation: string;
+  citations: RelationCitation[];
+  highlighted_vahinis: string[];
 }

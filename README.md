@@ -62,8 +62,34 @@ flowchart LR
 - **15** `Vahini` constellations (16 PDF volumes)
 - **396** `Section` nodes
 - **3,248** `Chunk` nodes (**100%** embedded with 768-dim vectors)
-- **3,205** typed `RELATED_TO` concept-to-concept edges
-- **7,903** canonicalized concepts (**14,543** surface-form alias mappings)
+- **7,885** canonicalized `Concept` nodes (**0** stale nodes; **839** cross-Vahini bridge concepts)
+- **681** `PersonOrDeity` nodes, **180** `Scripture` nodes, **1,156** `Metaphor` nodes
+- **32,143** `MENTIONS` edges and **2,740** typed `RELATED_TO` concept-to-concept edges
+
+---
+
+## Evaluation & Iterative Improvements
+
+To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse includes a **3-layer automated evaluation suite** (`evaluation/evaluate_kg.py`):
+
+1. **Layer 1 — Graph Structural Health:** Audits Neo4j node/edge counts, singleton rate, zero-chunk orphan concepts, cross-Vahini bridge density, and stale-node drift against `canonical_concepts.json`.
+2. **Layer 2 — LLM-as-a-Judge Extraction Accuracy:** Scores a stratified sample of chunks across all Vahinis for entity precision (**4.43 / 5**), entity recall (**3.07 / 5**), and relation accuracy (**3.36 / 5**).
+3. **Layer 3 — End-to-End Hybrid RAG Benchmark:** Evaluates retrieval Vahini hit rate, answer faithfulness, and relevance across single-Vahini and cross-Vahini synthesis questions.
+
+### Key Fixes Driven by Evaluation
+- **Pruned Stale & Noisy Concepts (`ingestion/neo4j_loader.py`):** Added automatic `DETACH DELETE` pruning of stale `Concept` nodes not present in `canonical_concepts.json` during full loads.
+- **Expanded Canonicalization (`ingestion/canonicalizer.py`):** Added UK/US spelling normalization (`-isation` → `-ization`), PDF hyphenation repair, noise/clause filtering, and additional curated spiritual concept clusters.
+- **Grounded KG Prompting (`backend/services/rag_service.py`):** Constrained the LLM to cite Knowledge Graph relationships only when corroborated by retrieved passages, and added Vahini-intent scoping + Reciprocal Rank Fusion (RRF).
+
+| Metric | Before | After |
+| :--- | :---: | :---: |
+| **Neo4j `Concept` nodes** | 10,419 | **7,885** (−2,538 stale/noisy pruned) |
+| **Stale concepts in Neo4j** | 2,516 | **0** |
+| **Zero-chunk orphan concepts** | 1,495 | **933** |
+| **Singleton concepts** | 6,423 | **4,834** |
+| **RAG Vahini Hit Rate (8 Qs)** | 87.5% | **87.5%** |
+| **RAG Faithfulness (1–5)** | 3.88 | **5.00** |
+| **RAG Relevance (1–5)** | 4.75 | **5.00** |
 
 ---
 
@@ -81,6 +107,8 @@ VahiniVerse/
 │   ├── embedder.py
 │   ├── neo4j_loader.py
 │   └── run_pipeline.py
+├── evaluation/            # 3-layer KG structural, extraction, and RAG evaluation suite
+│   └── evaluate_kg.py
 ├── providers/             # Swappable LLM, Embedding, and Neo4j drivers
 ├── backend/               # FastAPI service (graph, concepts, and hybrid Q&A routers)
 │   ├── main.py
@@ -129,7 +157,8 @@ npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) to explore the 15 constellations and ask questions.
 
-### 5. Run Tests
+### 5. Run Tests & Evaluation
 ```bash
 pytest -q
+python -m evaluation.evaluate_kg --sample-chunks 15 --run-rag
 ```

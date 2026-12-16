@@ -3,6 +3,7 @@ import type {
   ConceptParagraphsResponse,
   ConceptSearchHit,
   ConstellationResponse,
+  RelationExplanationResponse,
   UniverseResponse,
 } from "./types";
 
@@ -44,6 +45,16 @@ export function fetchConceptParagraphs(
   const qs = vahiniId ? `?vahini_id=${encodeURIComponent(vahiniId)}` : "";
   return fetchJson<ConceptParagraphsResponse>(
     `/api/concepts/${encodeURIComponent(conceptId)}/paragraphs${qs}`
+  );
+}
+
+export function fetchRelationExplanation(
+  sourceId: string,
+  targetId: string,
+  relationType: string
+): Promise<RelationExplanationResponse> {
+  return fetchJson<RelationExplanationResponse>(
+    `/api/concepts/${encodeURIComponent(sourceId)}/relations/${encodeURIComponent(targetId)}?relation_type=${encodeURIComponent(relationType)}`
   );
 }
 

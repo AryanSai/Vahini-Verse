@@ -1,4 +1,5 @@
 from typing import Any, Dict, List, Optional
+from providers.llm_provider import LLMProvider
 from providers.neo4j_manager import Neo4jManager
 
 
@@ -114,12 +115,12 @@ def get_constellation(vahini_id: str, concept_limit: int = 45) -> Dict[str, Any]
 
 
 def search_concepts(query: str, limit: int = 20) -> List[Dict[str, Any]]:
-    """Search Concepts by English or Sanskrit name using full-text index with fallback."""
+    """Search Concepts and PersonOrDeity stars by English or Sanskrit name."""
     q = query.strip()
     if not q:
         return []
 
-    rows = Neo4jManager.execute_read(
+    concept_rows = Neo4jManager.execute_read(
         """
         CALL db.index.fulltext.queryNodes('concept_search', $ft_query) YIELD node, score
         OPTIONAL MATCH (node)<-[:MENTIONS]-(c:Chunk)
@@ -133,34 +134,63 @@ def search_concepts(query: str, limit: int = 20) -> List[Dict[str, Any]]:
         """,
         {"ft_query": f"{q}*", "limit": limit},
     )
-    if rows:
-        return rows
+    if not concept_rows:
+        concept_rows = Neo4jManager.execute_read(
+            """
+            MATCH (k:Concept)
+            WHERE toLower(k.canonical_name) CONTAINS toLower($q)
+               OR toLower(coalesce(k.sanskrit_terms_text, '')) CONTAINS toLower($q)
+               OR toLower(coalesce(k.english_aliases_text, '')) CONTAINS toLower($q)
+            OPTIONAL MATCH (k)<-[:MENTIONS]-(c:Chunk)
+            RETURN k.id AS id, k.canonical_name AS name,
+                   k.sanskrit_terms AS sanskrit_terms,
+                   k.english_aliases AS english_aliases,
+                   k.glossary_definition AS definition,
+                   count(DISTINCT c) AS chunk_count, 1.0 AS score
+            ORDER BY chunk_count DESC
+            LIMIT $limit
+            """,
+            {"q": q, "limit": limit},
+        )
 
-    return Neo4jManager.execute_read(
+    person_rows = Neo4jManager.execute_read(
         """
-        MATCH (k:Concept)
-        WHERE toLower(k.canonical_name) CONTAINS toLower($q)
-           OR toLower(coalesce(k.sanskrit_terms_text, '')) CONTAINS toLower($q)
-           OR toLower(coalesce(k.english_aliases_text, '')) CONTAINS toLower($q)
-        OPTIONAL MATCH (k)<-[:MENTIONS]-(c:Chunk)
-        RETURN k.id AS id, k.canonical_name AS name,
-               k.sanskrit_terms AS sanskrit_terms,
-               k.english_aliases AS english_aliases,
-               k.glossary_definition AS definition,
-               count(DISTINCT c) AS chunk_count, 1.0 AS score
-        ORDER BY chunk_count DESC
+        MATCH (p:PersonOrDeity)<-[:MENTIONS]-(c:Chunk)
+        WHERE toLower(p.name) CONTAINS toLower($q)
+        WITH p, count(DISTINCT c) AS chunk_count
+        RETURN p.id AS id, p.name AS name,
+               [] AS sanskrit_terms,
+               [] AS english_aliases,
+               'Person / Deity across the Vahinis' AS definition,
+               chunk_count,
+               CASE WHEN toLower(p.name) = toLower($q) THEN 10.0 ELSE 2.0 END AS score
+        ORDER BY score DESC, chunk_count DESC
         LIMIT $limit
         """,
         {"q": q, "limit": limit},
     )
+
+    seen_ids = set()
+    merged: List[Dict[str, Any]] = []
+    for row in sorted(
+        person_rows + concept_rows,
+        key=lambda r: (r["score"], r["chunk_count"]),
+        reverse=True,
+    ):
+        if row["id"] not in seen_ids:
+            seen_ids.add(row["id"])
+            merged.append(row)
+        if len(merged) >= limit:
+            break
+    return merged
 
 
 def get_concept_paragraphs(
     concept_id: str, vahini_id: Optional[str] = None, limit: int = 120
 ) -> Dict[str, Any]:
     """
-    Fetch a canonical Concept, its related Concepts, and all matching Chunks
-    grouped by Vahini constellation (primary teachings first).
+    Fetch a canonical Concept (or PersonOrDeity), its related Concepts, and all
+    matching Chunks grouped by Vahini constellation (primary teachings first).
     """
     concept_rows = Neo4jManager.execute_read(
         """
@@ -173,37 +203,73 @@ def get_concept_paragraphs(
         """,
         {"concept_id": concept_id},
     )
+    is_person = False
+    if not concept_rows:
+        concept_rows = Neo4jManager.execute_read(
+            """
+            MATCH (p:PersonOrDeity {id: $concept_id})
+            RETURN p.id AS id, p.name AS name,
+                   [] AS sanskrit_terms,
+                   [] AS english_aliases,
+                   '' AS definition,
+                   'person_or_deity' AS category
+            """,
+            {"concept_id": concept_id},
+        )
+        is_person = bool(concept_rows)
     if not concept_rows:
         return {"concept": None, "related_concepts": [], "vahini_groups": [], "total_chunks": 0}
 
-    related = Neo4jManager.execute_read(
-        """
-        MATCH (k:Concept {id: $concept_id})-[r:RELATED_TO]-(other:Concept)
-        RETURN other.id AS id, other.canonical_name AS name,
-               r.relation_type AS relation_type,
-               CASE WHEN startNode(r) = k THEN 'outgoing' ELSE 'incoming' END AS direction
-        LIMIT 20
-        """,
-        {"concept_id": concept_id},
-    )
+    related: List[Dict[str, Any]] = []
+    if not is_person:
+        related = Neo4jManager.execute_read(
+            """
+            MATCH (k:Concept {id: $concept_id})-[r:RELATED_TO]-(other:Concept)
+            RETURN other.id AS id, other.canonical_name AS name,
+                   r.relation_type AS relation_type,
+                   coalesce(r.weight, 1) AS weight,
+                   CASE WHEN startNode(r) = k THEN 'outgoing' ELSE 'incoming' END AS direction
+            ORDER BY coalesce(r.weight, 1) DESC, other.canonical_name
+            LIMIT 12
+            """,
+            {"concept_id": concept_id},
+        )
 
-    chunks = Neo4jManager.execute_read(
-        """
-        MATCH (c:Chunk)-[m:MENTIONS]->(k:Concept {id: $concept_id})
-        MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
-        WHERE $vahini_id IS NULL OR v.id = $vahini_id
-        RETURN c.id AS chunk_id, c.text AS text, c.chunk_type AS chunk_type,
-               c.page_start AS page_start, c.page_end AS page_end,
-               c.italic_terms AS italic_terms,
-               m.salience AS salience, m.surface_form AS surface_form,
-               s.title AS section_title,
-               v.id AS vahini_id, v.name AS vahini_name
-        ORDER BY CASE WHEN m.salience = 'primary' THEN 0 ELSE 1 END,
-                 v.name, c.page_start
-        LIMIT $limit
-        """,
-        {"concept_id": concept_id, "vahini_id": vahini_id, "limit": limit},
-    )
+    if is_person:
+        chunks = Neo4jManager.execute_read(
+            """
+            MATCH (c:Chunk)-[:MENTIONS]->(p:PersonOrDeity {id: $concept_id})
+            MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+            WHERE $vahini_id IS NULL OR v.id = $vahini_id
+            RETURN c.id AS chunk_id, c.text AS text, c.chunk_type AS chunk_type,
+                   c.page_start AS page_start, c.page_end AS page_end,
+                   c.italic_terms AS italic_terms,
+                   'primary' AS salience, p.name AS surface_form,
+                   s.title AS section_title,
+                   v.id AS vahini_id, v.name AS vahini_name
+            ORDER BY v.name, c.page_start
+            LIMIT $limit
+            """,
+            {"concept_id": concept_id, "vahini_id": vahini_id, "limit": limit},
+        )
+    else:
+        chunks = Neo4jManager.execute_read(
+            """
+            MATCH (c:Chunk)-[m:MENTIONS]->(k:Concept {id: $concept_id})
+            MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+            WHERE $vahini_id IS NULL OR v.id = $vahini_id
+            RETURN c.id AS chunk_id, c.text AS text, c.chunk_type AS chunk_type,
+                   c.page_start AS page_start, c.page_end AS page_end,
+                   c.italic_terms AS italic_terms,
+                   m.salience AS salience, m.surface_form AS surface_form,
+                   s.title AS section_title,
+                   v.id AS vahini_id, v.name AS vahini_name
+            ORDER BY CASE WHEN m.salience = 'primary' THEN 0 ELSE 1 END,
+                     v.name, c.page_start
+            LIMIT $limit
+            """,
+            {"concept_id": concept_id, "vahini_id": vahini_id, "limit": limit},
+        )
 
     grouped: Dict[str, Dict[str, Any]] = {}
     for ch in chunks:
@@ -225,4 +291,123 @@ def get_concept_paragraphs(
         "related_concepts": related,
         "vahini_groups": vahini_groups,
         "total_chunks": len(chunks),
+    }
+
+
+_RELATION_EXPLAIN_PROMPT = """You are a reverent, accurate scholar of Sri Sathya Sai Baba's Vahinis.
+Explain the spiritual relationship between the two concepts below using ONLY the provided Vahini passages.
+Rules:
+- State clearly how the source concept relates to the target concept according to the passages (2-4 concise sentences).
+- Cite the Vahini name, section/chapter, and page number(s) inline, e.g. [Jnana Vahini, Section 4, p. 12].
+- Preserve Sanskrit terms alongside their English meanings when present.
+- If the passages only imply the link indirectly, say so honestly without inventing details."""
+
+
+def explain_concept_relation(
+    source_id: str,
+    target_id: str,
+    relation_type: str,
+) -> Optional[Dict[str, Any]]:
+    """Explain a directed Concept -> Concept relationship using its evidence passages."""
+    edge_rows = Neo4jManager.execute_read(
+        """
+        MATCH (a:Concept {id: $source_id})-[r:RELATED_TO {relation_type: $relation_type}]->(b:Concept {id: $target_id})
+        RETURN a.id AS src_id, a.canonical_name AS src_name,
+               b.id AS tgt_id, b.canonical_name AS tgt_name,
+               r.relation_type AS relation_type,
+               coalesce(r.weight, 1) AS weight,
+               coalesce(r.evidence_chunk_ids, []) AS evidence_chunk_ids
+        LIMIT 1
+        """,
+        {"source_id": source_id, "target_id": target_id, "relation_type": relation_type},
+    )
+    if not edge_rows:
+        return None
+
+    edge = edge_rows[0]
+    ev_ids: List[str] = list(edge["evidence_chunk_ids"] or [])[:6]
+
+    chunks = Neo4jManager.execute_read(
+        """
+        MATCH (c:Chunk)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+        WHERE c.id IN $ev_ids
+        RETURN c.id AS chunk_id, c.text AS text,
+               c.page_start AS page_start, c.page_end AS page_end,
+               s.title AS section_title, v.id AS vahini_id, v.name AS vahini_name
+        LIMIT 6
+        """,
+        {"ev_ids": ev_ids},
+    )
+
+    # Supplement with co-mention chunks if evidence_chunk_ids is sparse
+    if len(chunks) < 3:
+        existing_ids = [c["chunk_id"] for c in chunks]
+        extra = Neo4jManager.execute_read(
+            """
+            MATCH (a:Concept {id: $source_id})<-[:MENTIONS]-(c:Chunk)-[:MENTIONS]->(b:Concept {id: $target_id})
+            WHERE NOT c.id IN $existing_ids
+            MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+            RETURN c.id AS chunk_id, c.text AS text,
+                   c.page_start AS page_start, c.page_end AS page_end,
+                   s.title AS section_title, v.id AS vahini_id, v.name AS vahini_name
+            LIMIT $needed
+            """,
+            {
+                "source_id": source_id,
+                "target_id": target_id,
+                "existing_ids": existing_ids,
+                "needed": 4 - len(chunks),
+            },
+        )
+        chunks.extend(extra)
+
+    if not chunks:
+        explanation = (
+            f"The Knowledge Graph links {edge['src_name']} -[{relation_type}]-> {edge['tgt_name']}, "
+            "but no supporting passages were found for this edge."
+        )
+    else:
+        blocks = []
+        for idx, ch in enumerate(chunks, start=1):
+            pages = (
+                f"p. {ch['page_start']}"
+                if ch["page_start"] == ch["page_end"]
+                else f"pp. {ch['page_start']}–{ch['page_end']}"
+            )
+            blocks.append(
+                f"[{idx}] {ch['vahini_name']} — {ch['section_title']} ({pages}):\n{ch['text']}"
+            )
+        user_msg = (
+            f"Relationship: {edge['src_name']} -[{relation_type}]-> {edge['tgt_name']}\n\n"
+            f"Evidence Passages:\n\n" + "\n\n---\n\n".join(blocks)
+        )
+        explanation = LLMProvider().chat(
+            system_prompt=_RELATION_EXPLAIN_PROMPT,
+            user_message=user_msg,
+            temperature=0.2,
+        )
+
+    citations = [
+        {
+            "chunk_id": ch["chunk_id"],
+            "vahini_id": ch["vahini_id"],
+            "vahini_name": ch["vahini_name"],
+            "section_title": ch["section_title"],
+            "page_start": ch["page_start"],
+            "page_end": ch["page_end"],
+            "text": ch["text"],
+            "snippet": ch["text"][:240] + ("..." if len(ch["text"]) > 240 else ""),
+        }
+        for ch in chunks
+    ]
+    highlighted_vahinis = list(dict.fromkeys(ch["vahini_id"] for ch in chunks))
+
+    return {
+        "source": {"id": edge["src_id"], "name": edge["src_name"]},
+        "target": {"id": edge["tgt_id"], "name": edge["tgt_name"]},
+        "relation_type": edge["relation_type"],
+        "weight": edge["weight"],
+        "explanation": explanation,
+        "citations": citations,
+        "highlighted_vahinis": highlighted_vahinis,
     }

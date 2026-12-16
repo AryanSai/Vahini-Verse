@@ -49,6 +49,7 @@ interface ConstellationCanvasProps {
   universe: UniverseResponse | null;
   constellation: ConstellationResponse | null;
   highlightedVahinis: string[];
+  highlightedConceptIds?: string[];
   selectedConceptId: string | null;
   visibleKinds: Record<NodeKind, boolean>;
   autoOrbit: boolean;
@@ -295,6 +296,7 @@ export default function ConstellationCanvas({
   universe,
   constellation,
   highlightedVahinis,
+  highlightedConceptIds,
   selectedConceptId,
   visibleKinds,
   autoOrbit,
@@ -601,6 +603,10 @@ export default function ConstellationCanvas({
   }, [focusNodeId, graphData.links]);
 
   const highlightSet = useMemo(() => new Set(highlightedVahinis), [highlightedVahinis]);
+  const conceptHighlightSet = useMemo(
+    () => new Set(highlightedConceptIds ?? []),
+    [highlightedConceptIds]
+  );
 
   const buildNodeObject = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -608,17 +614,20 @@ export default function ConstellationCanvas({
       const group = new THREE.Group();
       const isFocused = focusNodeId === node.id;
       const isNeighbor = focusNeighborhood ? focusNeighborhood.has(node.id) : false;
+      const isPairHighlighted = conceptHighlightSet.has(node.id);
       const isHighlighted =
         isFocused ||
+        isPairHighlighted ||
         (node.kind === "vahini" && highlightSet.has(node.id)) ||
         (selectedConceptId && node.id === selectedConceptId);
 
       const isDimmed =
-        (focusNeighborhood !== null && !isNeighbor) ||
-        (focusNeighborhood === null &&
-          highlightSet.size > 0 &&
-          node.kind === "vahini" &&
-          !highlightSet.has(node.id));
+        !isPairHighlighted &&
+        ((focusNeighborhood !== null && !isNeighbor) ||
+          (focusNeighborhood === null &&
+            highlightSet.size > 0 &&
+            node.kind === "vahini" &&
+            !highlightSet.has(node.id)));
 
       const color = isHighlighted || isNeighbor ? "#fbbf24" : node.color;
       const r = node.size ?? 6;
@@ -658,10 +667,11 @@ export default function ConstellationCanvas({
         group.add(createOutwardStarFan(node.id, outwardAngle, 34));
       }
 
-      // Show labels on focused node, ALL connected neighbor nodes, or per labelMode
+      // Show labels only on focused/hovered/pair-highlighted stars or per labelMode
       const shouldShowLabel =
         isFocused ||
-        (focusNeighborhood !== null && isNeighbor) ||
+        isPairHighlighted ||
+        hoveredNodeId === node.id ||
         (labelMode !== "off" &&
           (labelMode === "all" ||
             isVahini ||
@@ -683,8 +693,10 @@ export default function ConstellationCanvas({
     },
     [
       focusNodeId,
+      hoveredNodeId,
       focusNeighborhood,
       highlightSet,
+      conceptHighlightSet,
       selectedConceptId,
       mode,
       labelMode,
@@ -711,7 +723,7 @@ export default function ConstellationCanvas({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (node: any) => {
       if (fgRef.current && node.x !== undefined) {
-        const dist = 145;
+        const dist = 195;
         const distRatio = 1 + dist / Math.hypot(node.x || 1, node.y || 1, node.z || 1);
         fgRef.current.cameraPosition(
           {
@@ -729,24 +741,22 @@ export default function ConstellationCanvas({
         return;
       }
 
-      setClickedNodeId((prev) => {
-        const next = prev === node.id ? null : node.id;
-        if (next) {
-          const count = graphData.links.filter(
-            (l) => l.source === node.id || l.target === node.id
-          ).length;
-          onFocusChange?.({ id: node.id, label: node.label, connectionCount: count });
-        } else {
-          onFocusChange?.(null);
-        }
-        return next;
-      });
+      const next = clickedNodeId === node.id ? null : node.id;
+      setClickedNodeId(next);
+      if (next) {
+        const count = graphData.links.filter(
+          (l) => l.source === node.id || l.target === node.id
+        ).length;
+        onFocusChange?.({ id: node.id, label: node.label, connectionCount: count });
+      } else {
+        onFocusChange?.(null);
+      }
 
       if (node.kind === "hub_concept" || node.kind === "concept") {
         onSelectConcept(node.id);
       }
     },
-    [mode, onSelectVahini, onSelectConcept, graphData.links, onFocusChange]
+    [mode, clickedNodeId, onSelectVahini, onSelectConcept, graphData.links, onFocusChange]
   );
 
   return (
@@ -759,16 +769,6 @@ export default function ConstellationCanvas({
         backgroundColor="#07080b"
         showNavInfo={false}
         nodeThreeObject={buildNodeObject}
-        linkThreeObjectExtend={true}
-        linkThreeObject={buildLinkObject}
-        linkPositionUpdate={(obj, { start, end }) => {
-          if (!obj) return;
-          obj.position.set(
-            start.x + (end.x - start.x) / 2,
-            start.y + (end.y - start.y) / 2,
-            start.z + (end.z - start.z) / 2
-          );
-        }}
         linkColor={(link) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const l = link as any;
@@ -801,16 +801,16 @@ export default function ConstellationCanvas({
         }}
         linkCurvature={0}
         linkDirectionalParticles={(link) => {
+          // Only animate a subtle pulse along the active 2-star relationship pair
+          if (conceptHighlightSet.size < 2) return 0;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const l = link as any;
           const srcId = typeof l.source === "object" ? l.source.id : l.source;
           const tgtId = typeof l.target === "object" ? l.target.id : l.target;
-          if (focusNodeId && (srcId === focusNodeId || tgtId === focusNodeId)) {
-            return 2;
-          }
-          return highlightSet.size > 0 && highlightSet.has(srcId) ? 3 : 0;
+          return conceptHighlightSet.has(srcId) && conceptHighlightSet.has(tgtId) ? 2 : 0;
         }}
-        linkDirectionalParticleWidth={2}
+        linkDirectionalParticleWidth={2.2}
+        linkDirectionalParticleSpeed={0.004}
         linkDirectionalParticleColor={() => "#fbbf24"}
         onBackgroundClick={() => {
           setClickedNodeId(null);

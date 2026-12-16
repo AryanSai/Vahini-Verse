@@ -9,6 +9,7 @@ import {
   Minus,
   Orbit,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -26,11 +27,13 @@ import SearchBar from "@/components/SearchBar";
 import {
   fetchConceptParagraphs,
   fetchConstellation,
+  fetchRelationExplanation,
   fetchUniverse,
 } from "@/lib/api";
 import type {
   ConceptParagraphsResponse,
   ConstellationResponse,
+  RelationExplanationResponse,
   UniverseResponse,
 } from "@/lib/types";
 
@@ -54,6 +57,15 @@ export default function HomePage() {
   const [selectedConceptId, setSelectedConceptId] = useState<string | null>(
     null
   );
+  const [relationData, setRelationData] =
+    useState<RelationExplanationResponse | null>(null);
+  const [relationLoading, setRelationLoading] = useState(false);
+  const [highlightedConceptIds, setHighlightedConceptIds] = useState<string[]>(
+    []
+  );
+  const [conceptHistory, setConceptHistory] = useState<
+    { id: string; name: string }[]
+  >([]);
 
   const [askOpen, setAskOpen] = useState(false);
   const [highlightedVahinis, setHighlightedVahinis] = useState<string[]>([]);
@@ -113,8 +125,10 @@ export default function HomePage() {
     setConstellation(null);
   }, []);
 
-  const handleSelectConcept = useCallback(async (conceptId: string) => {
+  const loadConceptDossier = useCallback(async (conceptId: string) => {
     setSelectedConceptId(conceptId);
+    setRelationData(null);
+    setHighlightedConceptIds([]);
     setConceptLoading(true);
     setError(null);
     try {
@@ -128,10 +142,100 @@ export default function HomePage() {
     }
   }, []);
 
+  const handleSelectConcept = useCallback(
+    (conceptId: string) => {
+      setConceptHistory([]);
+      loadConceptDossier(conceptId);
+    },
+    [loadConceptDossier]
+  );
+
+  const handleNavigateFromDrawer = useCallback(
+    (conceptId: string) => {
+      if (conceptData?.concept) {
+        setConceptHistory((prev) => [
+          ...prev,
+          { id: conceptData.concept.id, name: conceptData.concept.name },
+        ]);
+      }
+      loadConceptDossier(conceptId);
+    },
+    [conceptData, loadConceptDossier]
+  );
+
+  const handleConceptBack = useCallback(() => {
+    if (conceptHistory.length === 0) return;
+    const prevStar = conceptHistory[conceptHistory.length - 1];
+    setConceptHistory((prev) => prev.slice(0, -1));
+    loadConceptDossier(prevStar.id);
+  }, [conceptHistory, loadConceptDossier]);
+
+  const handleSelectRelation = useCallback(
+    async (
+      sourceId: string,
+      targetId: string,
+      relationType: string,
+      otherConceptId: string
+    ) => {
+      setHighlightedConceptIds(
+        selectedConceptId
+          ? [selectedConceptId, otherConceptId]
+          : [sourceId, targetId]
+      );
+      setRelationLoading(true);
+      setError(null);
+      try {
+        const res = await fetchRelationExplanation(
+          sourceId,
+          targetId,
+          relationType
+        );
+        setRelationData(res);
+        if (res.highlighted_vahinis.length > 0) {
+          setHighlightedVahinis(res.highlighted_vahinis);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to explain relationship"
+        );
+      } finally {
+        setRelationLoading(false);
+      }
+    },
+    [selectedConceptId]
+  );
+
+  const handleClearRelation = useCallback(() => {
+    setRelationData(null);
+    setHighlightedConceptIds([]);
+    if (conceptData) {
+      setHighlightedVahinis(conceptData.vahini_groups.map((g) => g.vahini_id));
+    }
+  }, [conceptData]);
+
   const handleCloseConcept = useCallback(() => {
     setConceptData(null);
     setSelectedConceptId(null);
+    setRelationData(null);
+    setConceptHistory([]);
+    setHighlightedConceptIds([]);
     setHighlightedVahinis([]);
+  }, []);
+
+  const handleReorient = useCallback(() => {
+    setMode("universe");
+    setActiveVahiniId(null);
+    setConstellation(null);
+    setConceptData(null);
+    setSelectedConceptId(null);
+    setRelationData(null);
+    setConceptHistory([]);
+    setHighlightedConceptIds([]);
+    setHighlightedVahinis([]);
+    setDisplayOpen(false);
+    setVahiniMenuOpen(false);
+    setClearFocusTrigger((n) => n + 1);
+    setResetTrigger((n) => n + 1);
   }, []);
 
   const handleToggleKind = useCallback((kind: NodeKind) => {
@@ -166,6 +270,7 @@ export default function HomePage() {
         universe={universe}
         constellation={constellation}
         highlightedVahinis={highlightedVahinis}
+        highlightedConceptIds={highlightedConceptIds}
         selectedConceptId={selectedConceptId}
         visibleKinds={visibleKinds}
         autoOrbit={autoOrbit}
@@ -399,6 +504,17 @@ export default function HomePage() {
           </div>
         )}
 
+        {/* Reorient to Original 15-Vahini Constellation */}
+        <button
+          type="button"
+          onClick={handleReorient}
+          title="Reorient back to original 15-Vahini constellation"
+          className="celestial-panel flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-400/50 hover:text-amber-200"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Reorient</span>
+        </button>
+
         {focusedNode && (
           <button
             type="button"
@@ -550,8 +666,18 @@ export default function HomePage() {
       <ConceptDrawer
         data={conceptData}
         loading={conceptLoading}
+        relationData={relationData}
+        relationLoading={relationLoading}
+        previousConceptName={
+          conceptHistory.length > 0
+            ? conceptHistory[conceptHistory.length - 1].name
+            : null
+        }
+        onBack={handleConceptBack}
         onClose={handleCloseConcept}
-        onSelectConcept={handleSelectConcept}
+        onSelectConcept={handleNavigateFromDrawer}
+        onSelectRelation={handleSelectRelation}
+        onClearRelation={handleClearRelation}
         onJumpToVahini={handleSelectVahini}
       />
     </main>

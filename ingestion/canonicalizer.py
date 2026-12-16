@@ -48,6 +48,12 @@ _CURATED_CLUSTERS: List[Tuple[str, str, Set[str], Set[str]]] = [
     ("aspirant_sadhaka", "Spiritual Aspirant (Sadhaka)", {"sadhaka"}, {"aspirant", "spiritual aspirant", "seeker"}),
     ("sense_control_sama_dama", "Sense Control (Sama & Dama)", {"sama", "dama", "indriyas"}, {"sense control", "senses", "restraint"}),
     ("name_recitation_namasmarana", "Remembrance of the Name (Namasmarana)", {"namasmarana", "japa"}, {"namasmarana", "chanting", "remembrance of the name"}),
+    ("surrender_saranagathi", "Surrender (Saranagathi)", {"saranagathi", "prapatti"}, {"surrender", "self-surrender", "total surrender"}),
+    ("faith_sraddha", "Faith (Sraddha)", {"sraddha", "shraddha", "viswas"}, {"faith", "steadfast faith"}),
+    ("compassion_daya", "Compassion (Daya)", {"daya", "karuna"}, {"compassion", "mercy", "kindness"}),
+    ("purity_suddhi", "Purity of Heart (Chitta Suddhi)", {"chitta suddhi", "suddhi", "pavitrata"}, {"purity", "inner purity", "purity of heart", "purity of mind"}),
+    ("humility_vinaya", "Humility (Vinaya)", {"vinaya"}, {"humility", "modesty"}),
+    ("self_realization", "Self-Realization (Atma Sakshatkara)", {"atma sakshatkara", "brahma sakshatkara", "sakshatkara"}, {"self-realization", "self-realisation", "god-realization", "god-realisation"}),
 ]
 
 
@@ -122,8 +128,9 @@ def _singularize(low: str) -> str:
 
 
 def _translit_norm(low: str) -> str:
-    """Normalize common Sanskrit transliteration variants across Vahini texts."""
-    s = low.replace("th", "t").replace("gn", "jn").replace("oo", "u").replace("ee", "i")
+    """Normalize common Sanskrit transliteration and UK/US spelling variants."""
+    s = low.replace("isation", "ization").replace("ising", "izing")
+    s = s.replace("th", "t").replace("gn", "jn").replace("oo", "u").replace("ee", "i")
     s = s.replace("sh", "s").replace("w", "v")
     return s
 
@@ -141,8 +148,33 @@ def _slugify(text: str) -> str:
     return s[:64] or "concept"
 
 
+def _collect_person_names(min_count: int = 3) -> Set[str]:
+    """Collect frequent PersonOrDeity names so characters/deities don't leak into Concept nodes."""
+    curated_aliases = {
+        a.lower()
+        for _, _, sk, en in _CURATED_CLUSTERS
+        for a in (sk | en)
+    }
+    counts: Dict[str, int] = defaultdict(int)
+    for spec in VAHINI_SPECS:
+        epath = EXTRACTED_DIR / f"{spec.vahini_id}.jsonl"
+        if not epath.exists():
+            continue
+        with epath.open("r", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                rec = ChunkExtractionRecord.model_validate_json(line)
+                for p in rec.llm.persons_or_deities:
+                    clean = _clean_term_text(p).lower()
+                    if clean and clean not in curated_aliases:
+                        counts[clean] += 1
+    return {name for name, cnt in counts.items() if cnt >= min_count}
+
+
 def build_alias_index(
     glossary: Dict[str, dict],
+    person_names: Optional[Set[str]] = None,
 ) -> Tuple[Dict[str, CanonicalConcept], Dict[str, str]]:
     """
     Build initial canonical concepts from curated clusters + corpus-wide
@@ -187,7 +219,10 @@ def build_alias_index(
                     if _is_valid_concept_term(eng) and _is_valid_concept_term(san):
                         pair_votes[san][eng] += 1
 
+    person_names = person_names or set()
     for san, eng_counts in pair_votes.items():
+        if san in person_names:
+            continue
         top_eng = max(eng_counts, key=eng_counts.get)  # type: ignore[arg-type]
         matched_cid = _lookup_alias(san, alias_to_id) or _lookup_alias(top_eng, alias_to_id)
         if matched_cid:
@@ -286,7 +321,8 @@ def build_canonical_concepts() -> Tuple[Dict[str, CanonicalConcept], Dict[str, s
     artifacts/canonical_concepts.json.
     """
     glossary = load_canonical_glossary()
-    concepts, alias_to_id = build_alias_index(glossary)
+    person_names = _collect_person_names()
+    concepts, alias_to_id = build_alias_index(glossary, person_names=person_names)
 
     for spec in VAHINI_SPECS:
         epath = EXTRACTED_DIR / f"{spec.vahini_id}.jsonl"
@@ -298,16 +334,22 @@ def build_canonical_concepts() -> Tuple[Dict[str, CanonicalConcept], Dict[str, s
                     continue
                 rec = ChunkExtractionRecord.model_validate_json(line)
                 for term in rec.deterministic_terms:
-                    resolve_concept(term, concepts, alias_to_id, glossary)
+                    if _clean_term_text(term).lower() not in person_names:
+                        resolve_concept(term, concepts, alias_to_id, glossary)
                 for term in rec.llm.primary_concepts + rec.llm.passing_concepts:
-                    resolve_concept(term, concepts, alias_to_id, glossary)
+                    if _clean_term_text(term).lower() not in person_names:
+                        resolve_concept(term, concepts, alias_to_id, glossary)
                 for prac in rec.llm.practices:
                     resolve_concept(prac, concepts, alias_to_id, glossary, category="practice")
                 for rel in rec.llm.relations:
-                    resolve_concept(rel.subject, concepts, alias_to_id, glossary)
-                    resolve_concept(rel.target, concepts, alias_to_id, glossary)
+                    s_low = _clean_term_text(rel.subject).lower()
+                    t_low = _clean_term_text(rel.target).lower()
+                    if s_low not in person_names and t_low not in person_names:
+                        resolve_concept(rel.subject, concepts, alias_to_id, glossary)
+                        resolve_concept(rel.target, concepts, alias_to_id, glossary)
                 for met in rec.llm.metaphors:
-                    resolve_concept(met.illustrates_concept, concepts, alias_to_id, glossary)
+                    if _clean_term_text(met.illustrates_concept).lower() not in person_names:
+                        resolve_concept(met.illustrates_concept, concepts, alias_to_id, glossary)
 
     out_path = ARTIFACTS_DIR / "canonical_concepts.json"
     out_path.write_text(
