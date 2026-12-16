@@ -1,10 +1,28 @@
 "use client";
 
-import { ArrowUpRight, Globe, MessageSquare, Send, Sparkles, X } from "lucide-react";
-import { FormEvent, Fragment, ReactNode, useState } from "react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  Globe,
+  MessageSquare,
+  RotateCcw,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { FormEvent, Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import { askVahinis } from "@/lib/api";
 import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
-import type { AskCitation, AskResponse } from "@/lib/types";
+import type { AskCitation, ChatTurn } from "@/lib/types";
+
+interface ChatMessageItem {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations?: AskCitation[];
+  retrieval_mode?: string;
+}
 
 function renderInlineMarkdown(text: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
@@ -90,25 +108,75 @@ export default function AskPanel({
   const [question, setQuestion] = useState("");
   const [scopeToCurrent, setScopeToCurrent] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [response, setResponse] = useState<AskResponse | null>(null);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [apiHistory, setApiHistory] = useState<ChatTurn[]>([]);
+  const [compactedSummary, setCompactedSummary] = useState<string | null>(null);
+  const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [activeCitation, setActiveCitation] = useState<AskCitation | null>(null);
+
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, loading, open]);
 
   if (!open) return null;
 
   const isScoped = Boolean(activeVahiniId && scopeToCurrent);
+
+  const handleClearChat = () => {
+    setMessages([]);
+    setApiHistory([]);
+    setCompactedSummary(null);
+    setExpandedCitations({});
+    setError(null);
+    onHighlightVahinis([]);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const q = question.trim();
     if (!q || loading) return;
 
+    const userMsgId = `u-${Date.now()}`;
+    setMessages((prev) => [...prev, { id: userMsgId, role: "user", content: q }]);
+    setQuestion("");
     setLoading(true);
     setError(null);
+
     try {
       const filter = isScoped && activeVahiniId ? [activeVahiniId] : null;
-      const res = await askVahinis(q, filter, 8);
-      setResponse(res);
+      const res = await askVahinis(q, filter, 8, apiHistory, compactedSummary);
+
+      const assistantMsgId = `a-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: assistantMsgId,
+          role: "assistant",
+          content: res.answer,
+          citations: res.citations,
+          retrieval_mode: res.retrieval_mode,
+        },
+      ]);
+      setExpandedCitations((prev) => ({ ...prev, [assistantMsgId]: true }));
+
+      const nextHistory: ChatTurn[] = [
+        ...apiHistory,
+        { role: "user", content: q },
+        { role: "assistant", content: res.answer },
+      ];
+
+      if (res.compacted && res.compacted_summary) {
+        setCompactedSummary(res.compacted_summary);
+        setApiHistory(nextHistory.slice(-6));
+      } else {
+        setApiHistory(nextHistory);
+      }
+
       onHighlightVahinis(res.highlighted_vahinis);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to query VahiniVerse");
@@ -127,14 +195,35 @@ export default function AskPanel({
             <h2 className="font-display text-xl font-semibold tracking-wide text-slate-50">
               Ask the Vahinis
             </h2>
+            {compactedSummary && (
+              <span
+                className="font-mono-telemetry rounded-full border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[9px] uppercase tracking-wider text-sky-300"
+                title="Older turns compacted to preserve context without drift"
+              >
+                Memory Compacted
+              </span>
+            )}
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800/80 hover:text-slate-100"
-            aria-label="Close Ask panel"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearChat}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800/80 hover:text-amber-200"
+                title="Start new conversation"
+                aria-label="Clear conversation"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800/80 hover:text-slate-100"
+              aria-label="Close Ask panel"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Explicit Scope Toggle when inside a Vahini */}
@@ -145,7 +234,7 @@ export default function AskPanel({
               onClick={() => setScopeToCurrent(false)}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition ${
                 !scopeToCurrent
-                  ? "bg-amber-400/20 text-amber-200 border border-amber-400/40"
+                  ? "border border-amber-400/40 bg-amber-400/20 text-amber-200"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -157,7 +246,7 @@ export default function AskPanel({
               onClick={() => setScopeToCurrent(true)}
               className={`flex flex-1 items-center justify-center gap-1.5 truncate rounded-full px-2.5 py-1 font-medium transition ${
                 scopeToCurrent
-                  ? "bg-sky-400/20 text-sky-200 border border-sky-400/40"
+                  ? "border border-sky-400/40 bg-sky-400/20 text-sky-200"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -172,11 +261,12 @@ export default function AskPanel({
 
       {/* Body */}
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        {!response && !loading && (
+        {messages.length === 0 && !loading && (
           <div className="space-y-3 text-xs text-slate-400">
             <p className="leading-relaxed">
-              Ask any spiritual question across the 15 Vahinis. Answers are grounded
-              in retrieved passages and illuminate the cited constellations in 3D.
+              Ask any spiritual question across the 15 Vahinis, then ask follow-ups
+              freely. Answers stay grounded in retrieved passages and illuminate the
+              cited constellations in 3D.
             </p>
             <div className="space-y-2 pt-1">
               {[
@@ -196,12 +286,99 @@ export default function AskPanel({
           </div>
         )}
 
+        {messages.map((msg, idx) => {
+          if (msg.role === "user") {
+            return (
+              <div key={msg.id} className="flex justify-end">
+                <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-amber-400/30 bg-amber-400/15 px-3.5 py-2 text-sm text-amber-50">
+                  {msg.content}
+                </div>
+              </div>
+            );
+          }
+
+          const isLatest = idx === messages.length - 1;
+          const isCitOpen = expandedCitations[msg.id] ?? isLatest;
+          const citations = msg.citations ?? [];
+
+          return (
+            <div key={msg.id} className="space-y-2.5">
+              <div className="rounded-xl border border-amber-500/25 bg-slate-900/75 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-amber-400">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Grounded Answer</span>
+                  </div>
+                  {msg.retrieval_mode && (
+                    <span className="font-mono-telemetry rounded-full border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] text-slate-400">
+                      {msg.retrieval_mode}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2.5 text-sm leading-relaxed text-slate-100">
+                  {renderMarkdownAnswer(msg.content)}
+                </div>
+              </div>
+
+              {citations.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedCitations((prev) => ({
+                        ...prev,
+                        [msg.id]: !isCitOpen,
+                      }))
+                    }
+                    className="font-mono-telemetry mb-1.5 flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-slate-400 hover:text-slate-200"
+                  >
+                    <span>Cited Constellations ({citations.length})</span>
+                    {isCitOpen ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  {isCitOpen && (
+                    <div className="space-y-2">
+                      {citations.map((cit) => (
+                        <button
+                          key={cit.chunk_id}
+                          onClick={() => setActiveCitation(cit)}
+                          className="group block w-full rounded-xl border border-slate-800/90 bg-slate-900/55 p-3 text-left transition hover:border-sky-400/50 hover:bg-slate-900/85"
+                        >
+                          <div className="flex items-center justify-between text-xs font-medium text-sky-300">
+                            <span className="flex items-center gap-1 group-hover:text-sky-200">
+                              {cit.vahini_name}
+                              <span className="text-[10px] text-amber-300/80">
+                                · Read →
+                              </span>
+                            </span>
+                            <span className="font-mono-telemetry text-[10px] text-slate-400">
+                              p. {cit.page_start}
+                              {cit.page_end !== cit.page_start ? `–${cit.page_end}` : ""}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400">
+                            {cleanInlineText(cit.section_title)}
+                          </div>
+                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
+                            {cleanInlineText(cit.snippet)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
         {loading && (
-          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-            <Sparkles className="animate-pulse-star h-5 w-5 text-amber-400" />
-            <p className="text-xs text-slate-400">
-              Scanning constellations &amp; synthesizing grounded answer...
-            </p>
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/20 bg-slate-900/50 px-4 py-3 text-xs text-slate-300">
+            <Sparkles className="animate-pulse-star h-4 w-4 shrink-0 text-amber-400" />
+            <span>Scanning constellations &amp; synthesizing grounded answer...</span>
           </div>
         )}
 
@@ -211,60 +388,7 @@ export default function AskPanel({
           </div>
         )}
 
-        {response && !loading && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-amber-500/25 bg-slate-900/75 p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-amber-400">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Grounded Answer</span>
-                </div>
-                {response.retrieval_mode && (
-                  <span className="font-mono-telemetry rounded-full border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] text-slate-400">
-                    {response.retrieval_mode}
-                  </span>
-                )}
-              </div>
-              <div className="space-y-2.5 text-sm leading-relaxed text-slate-100">
-                {renderMarkdownAnswer(response.answer)}
-              </div>
-            </div>
-
-            {response.citations.length > 0 && (
-              <div>
-                <div className="font-mono-telemetry mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-                  Cited Constellations ({response.citations.length})
-                </div>
-                <div className="space-y-2">
-                  {response.citations.map((cit) => (
-                    <button
-                      key={cit.chunk_id}
-                      onClick={() => setActiveCitation(cit)}
-                      className="group block w-full rounded-xl border border-slate-800/90 bg-slate-900/55 p-3 text-left transition hover:border-sky-400/50 hover:bg-slate-900/85"
-                    >
-                      <div className="flex items-center justify-between text-xs font-medium text-sky-300">
-                        <span className="flex items-center gap-1 group-hover:text-sky-200">
-                          {cit.vahini_name}
-                          <span className="text-[10px] text-amber-300/80">· Read →</span>
-                        </span>
-                        <span className="font-mono-telemetry text-[10px] text-slate-400">
-                          p. {cit.page_start}
-                          {cit.page_end !== cit.page_start ? `–${cit.page_end}` : ""}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-slate-400">
-                        {cleanInlineText(cit.section_title)}
-                      </div>
-                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-300">
-                        {cleanInlineText(cit.snippet)}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <div ref={scrollEndRef} />
       </div>
 
       {/* Input */}
@@ -275,9 +399,11 @@ export default function AskPanel({
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={
-              isScoped
-                ? `Ask within ${activeVahiniName ?? "this Vahini"}...`
-                : "Ask across all 15 Vahinis..."
+              messages.length > 0
+                ? "Ask a follow-up question..."
+                : isScoped
+                  ? `Ask within ${activeVahiniName ?? "this Vahini"}...`
+                  : "Ask across all 15 Vahinis..."
             }
             className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400 focus:outline-none"
           />

@@ -152,11 +152,18 @@ export interface AskCitation {
   score: number;
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface AskResponse {
   answer: string;
   citations: AskCitation[];
   highlighted_vahinis: string[];
   retrieval_mode: string;
+  compacted_summary?: string | null;
+  compacted?: boolean;
 }
 
 export interface RelationCitation {

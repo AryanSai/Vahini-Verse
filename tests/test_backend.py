@@ -1,6 +1,14 @@
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend.main import app
-from backend.services.rag_service import _extract_query_terms, _merge_hybrid_results
+from backend.services.rag_service import (
+    COMPACT_THRESHOLD_TURNS,
+    KEEP_RECENT_TURNS,
+    _extract_query_terms,
+    _format_conversation_context,
+    _merge_hybrid_results,
+    ask_question,
+)
 
 
 def test_health_endpoint():
@@ -31,3 +39,54 @@ def test_rag_merge_hybrid_results_boosts_overlap():
     merged = _merge_hybrid_results(vec, graph, top_k=3)
     assert [m["chunk_id"] for m in merged][0] == "c2"
     assert len(merged) == 3
+
+
+def test_format_conversation_context_includes_summary_and_recent():
+    ctx = _format_conversation_context(
+        history=[
+            {"role": "user", "content": "What is Prema?"},
+            {"role": "assistant", "content": "Prema is selfless divine love."},
+        ],
+        compacted_summary="Discussed Dharma and Viveka earlier.",
+    )
+    assert "Earlier Conversation Summary:" in ctx
+    assert "Discussed Dharma and Viveka earlier." in ctx
+    assert "Seeker: What is Prema?" in ctx
+    assert "Guide: Prema is selfless divine love." in ctx
+
+
+def test_ask_question_compacts_history_after_10_rounds():
+    long_history = []
+    for i in range(COMPACT_THRESHOLD_TURNS // 2):
+        long_history.append({"role": "user", "content": f"Question {i}"})
+        long_history.append({"role": "assistant", "content": f"Answer {i}"})
+
+    sample_chunk = {
+        "chunk_id": "c1",
+        "text": "Prema is selfless love.",
+        "chunk_type": "prose",
+        "page_start": 10,
+        "page_end": 10,
+        "section_title": "Section 1",
+        "vahini_id": "prema_vahini",
+        "vahini_name": "Prema Vahini",
+        "primary_concept_ids": [],
+        "score": 0.9,
+    }
+
+    with (
+        patch("backend.services.rag_service._compact_history", return_value="Compacted 7 rounds.") as mock_compact,
+        patch("backend.services.rag_service._contextualize_question", return_value="How does Prema grow?"),
+        patch("backend.services.rag_service._vector_retrieve", return_value=[sample_chunk]),
+        patch("backend.services.rag_service._find_seed_concepts", return_value=[]),
+        patch("backend.services.rag_service._graph_expand_and_retrieve", return_value=([], [])),
+        patch("backend.services.rag_service.LLMProvider.chat", return_value="Prema grows through service."),
+    ):
+        res = ask_question("How does it grow?", history=long_history)
+
+    mock_compact.assert_called_once()
+    older_arg = mock_compact.call_args[0][1]
+    assert len(older_arg) == COMPACT_THRESHOLD_TURNS - KEEP_RECENT_TURNS
+    assert res["compacted"] is True
+    assert res["compacted_summary"] == "Compacted 7 rounds."
+    assert res["answer"] == "Prema grows through service."

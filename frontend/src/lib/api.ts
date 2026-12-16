@@ -1,5 +1,6 @@
 import type {
   AskResponse,
+  ChatTurn,
   ConceptParagraphsResponse,
   ConceptPathResponse,
   ConceptSearchHit,
@@ -80,7 +81,9 @@ export function fetchMetaphorExplanation(
 export function askVahinis(
   question: string,
   vahiniFilter?: string[] | null,
-  topK = 8
+  topK = 8,
+  history: ChatTurn[] = [],
+  compactedSummary?: string | null
 ): Promise<AskResponse> {
   return fetchJson<AskResponse>("/api/ask", {
     method: "POST",
@@ -89,6 +92,8 @@ export function askVahinis(
       question,
       vahini_filter: vahiniFilter && vahiniFilter.length > 0 ? vahiniFilter : null,
       top_k: topK,
+      history,
+      compacted_summary: compactedSummary ?? null,
     }),
   });
 }

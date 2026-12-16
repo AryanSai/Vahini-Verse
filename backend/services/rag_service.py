@@ -11,13 +11,17 @@ from providers.neo4j_manager import Neo4jManager
 logger = logging.getLogger(__name__)
 
 _QA_SYSTEM_PROMPT = """You are a reverent, accurate research assistant for Sri Sathya Sai Baba's Vahinis.
-Answer the user's question using ONLY the provided Vahini passages.
+Answer the user's question using ONLY the provided Vahini passages (and use the prior conversation summary/turns only to understand what the seeker is referring to).
 Rules:
 - Cite the Vahini name, section/chapter, and page number(s) inline when referencing a teaching, e.g. [Prema Vahini, Section 12, p. 18].
 - Preserve key Sanskrit terms alongside their English meanings when present in the passages.
 - Only reference Knowledge Graph concept relationships when they are directly corroborated by the provided passages.
 - Synthesize across multiple Vahinis when relevant passages are provided.
+- Build naturally on prior turns when the user asks follow-up questions without repeating everything already covered.
 - If the provided passages do not contain enough information to answer, say so honestly instead of inventing details."""
+
+COMPACT_THRESHOLD_TURNS = 20  # 10 user + assistant rounds
+KEEP_RECENT_TURNS = 6         # keep last 3 rounds verbatim after compaction
 
 _STOPWORDS: Set[str] = {
     "what", "does", "how", "why", "when", "where", "which", "who", "whom",
@@ -199,14 +203,108 @@ def _infer_vahini_filter(question: str) -> Optional[List[str]]:
     return matched or None
 
 
+def _format_conversation_context(
+    history: List[Dict[str, str]],
+    compacted_summary: Optional[str],
+    max_turns: int = 8,
+) -> str:
+    parts: List[str] = []
+    if compacted_summary:
+        parts.append(f"Earlier Conversation Summary:\n{compacted_summary.strip()}")
+    recent = history[-max_turns:] if history else []
+    if recent:
+        lines = []
+        for turn in recent:
+            label = "Seeker" if turn.get("role") == "user" else "Guide"
+            content = (turn.get("content") or "").strip()
+            if len(content) > 600:
+                content = content[:600] + "..."
+            lines.append(f"{label}: {content}")
+        parts.append("Recent Conversation:\n" + "\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def _contextualize_question(
+    question: str,
+    history: List[Dict[str, str]],
+    compacted_summary: Optional[str],
+) -> str:
+    """Rewrite follow-up questions into a standalone search query using prior context."""
+    if not history and not compacted_summary:
+        return question
+    conv_ctx = _format_conversation_context(history, compacted_summary, max_turns=6)
+    try:
+        rewritten = LLMProvider().chat(
+            system_prompt=(
+                "Rewrite the seeker's latest question into a concise, standalone search query "
+                "for retrieving passages from Sri Sathya Sai Baba's Vahinis. Resolve pronouns "
+                "(it, that, this, they, the second point) using the conversation context. "
+                "Return ONLY the rewritten standalone question, nothing else."
+            ),
+            user_message=f"{conv_ctx}\n\nLatest Question: {question}",
+            temperature=0.0,
+        )
+        cleaned = (rewritten or "").strip()
+        return cleaned if cleaned else question
+    except Exception as e:
+        logger.warning(f"Query contextualization failed, using raw question: {e}")
+        return question
+
+
+def _compact_history(
+    compacted_summary: Optional[str],
+    turns_to_compact: List[Dict[str, str]],
+) -> Optional[str]:
+    """Compact older Q&A turns into a dense memory block to prevent context rot."""
+    if not turns_to_compact:
+        return compacted_summary
+    formatted = _format_conversation_context(
+        turns_to_compact, compacted_summary, max_turns=len(turns_to_compact)
+    )
+    try:
+        summary = LLMProvider().chat(
+            system_prompt=(
+                "Compress the conversation history into a concise, factual memory (under 220 words) "
+                "for an ongoing VahiniVerse study session. Preserve: (1) all questions asked and "
+                "key teachings/answers given, (2) exact Sanskrit/English concepts and Vahini names "
+                "discussed, and (3) the seeker's current thread of inquiry. Omit filler."
+            ),
+            user_message=formatted,
+            temperature=0.0,
+        )
+        return (summary or "").strip() or compacted_summary
+    except Exception as e:
+        logger.warning(f"History compaction failed, keeping previous summary: {e}")
+        return compacted_summary
+
+
 def ask_question(
     question: str,
     vahini_filter: Optional[List[str]] = None,
     top_k: int = 8,
+    history: Optional[List[Dict[str, str]]] = None,
+    compacted_summary: Optional[str] = None,
 ) -> Dict[str, Any]:
-    effective_filter = vahini_filter if vahini_filter is not None else _infer_vahini_filter(question)
-    vector_chunks = _vector_retrieve(question, top_k=top_k, vahini_filter=effective_filter)
-    seed_concepts = _find_seed_concepts(question, vector_chunks)
+    hist = history or []
+    was_compacted = False
+    active_summary = compacted_summary
+    active_history = hist
+
+    # Compact older rounds once conversation reaches 10+ rounds (20+ turns)
+    if len(hist) >= COMPACT_THRESHOLD_TURNS:
+        older_turns = hist[:-KEEP_RECENT_TURNS]
+        active_summary = _compact_history(compacted_summary, older_turns)
+        active_history = hist[-KEEP_RECENT_TURNS:]
+        was_compacted = True
+
+    retrieval_query = _contextualize_question(question, active_history, active_summary)
+    effective_filter = (
+        vahini_filter if vahini_filter is not None else _infer_vahini_filter(retrieval_query)
+    )
+    vector_chunks = _vector_retrieve(
+        retrieval_query, top_k=top_k, vahini_filter=effective_filter
+    )
+    seed_concepts = _find_seed_concepts(retrieval_query, vector_chunks)
     graph_chunks, relation_lines = _graph_expand_and_retrieve(
         seed_concepts, top_k=top_k, vahini_filter=effective_filter
     )
@@ -230,6 +328,8 @@ def ask_question(
             "citations": [],
             "highlighted_vahinis": [],
             "retrieval_mode": retrieval_mode,
+            "compacted_summary": active_summary,
+            "compacted": was_compacted,
         }
 
     context_blocks = []
@@ -247,8 +347,12 @@ def ask_question(
     if relation_lines:
         kg_section = "Knowledge Graph Concept Relationships:\n" + "\n".join(relation_lines) + "\n\n"
 
+    conv_section = _format_conversation_context(active_history, active_summary)
+    conv_block = f"{conv_section}\n\n" if conv_section else ""
+
     user_prompt = (
-        f"Question: {question}\n\n"
+        f"{conv_block}"
+        f"Current Question: {question}\n\n"
         f"{kg_section}"
         f"Passages:\n\n" + "\n\n---\n\n".join(context_blocks)
     )
@@ -279,4 +383,6 @@ def ask_question(
         "citations": citations,
         "highlighted_vahinis": highlighted_vahinis,
         "retrieval_mode": retrieval_mode,
+        "compacted_summary": active_summary,
+        "compacted": was_compacted,
     }
