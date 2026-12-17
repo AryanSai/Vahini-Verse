@@ -163,10 +163,41 @@ def _graph_expand_and_retrieve(
     return graph_chunks, relation_lines
 
 
+def _apply_vahini_diversity(
+    chunks: List[Dict[str, Any]],
+    top_k: int,
+    max_per_vahini: Optional[int],
+) -> List[Dict[str, Any]]:
+    """Cap chunks per Vahini so cross-Vahini queries surface multiple constellations."""
+    if not max_per_vahini or max_per_vahini <= 0:
+        return chunks[:top_k]
+
+    selected: List[Dict[str, Any]] = []
+    overflow: List[Dict[str, Any]] = []
+    counts: Dict[str, int] = {}
+
+    for ch in chunks:
+        vid = ch.get("vahini_id") or ""
+        if counts.get(vid, 0) < max_per_vahini:
+            counts[vid] = counts.get(vid, 0) + 1
+            selected.append(ch)
+        else:
+            overflow.append(ch)
+        if len(selected) >= top_k:
+            return selected
+
+    for ch in overflow:
+        if len(selected) >= top_k:
+            break
+        selected.append(ch)
+    return selected
+
+
 def _merge_hybrid_results(
     vector_chunks: List[Dict[str, Any]],
     graph_chunks: List[Dict[str, Any]],
     top_k: int,
+    max_per_vahini: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """Combine vector and graph rankings using Reciprocal Rank Fusion (RRF)."""
     rrf_k = 60.0
@@ -186,11 +217,11 @@ def _merge_hybrid_results(
 
     ranked_ids = sorted(scores.keys(), key=lambda cid: scores[cid], reverse=True)
     merged: List[Dict[str, Any]] = []
-    for cid in ranked_ids[:top_k]:
+    for cid in ranked_ids:
         item = dict(by_id[cid])
         item["score"] = round(scores[cid], 6)
         merged.append(item)
-    return merged
+    return _apply_vahini_diversity(merged, top_k=top_k, max_per_vahini=max_per_vahini)
 
 
 def _infer_vahini_filter(question: str) -> Optional[List[str]]:
@@ -334,14 +365,17 @@ def _prepare_rag_state(
         seed_concepts, top_k=top_k, vahini_filter=effective_filter
     )
 
+    max_per_vahini = 2 if effective_filter is None else None
     if vector_chunks and graph_chunks:
-        chunks = _merge_hybrid_results(vector_chunks, graph_chunks, top_k=top_k)
+        chunks = _merge_hybrid_results(
+            vector_chunks, graph_chunks, top_k=top_k, max_per_vahini=max_per_vahini
+        )
         retrieval_mode = "hybrid_vector_graph"
     elif vector_chunks:
-        chunks = vector_chunks[:top_k]
+        chunks = _apply_vahini_diversity(vector_chunks, top_k=top_k, max_per_vahini=max_per_vahini)
         retrieval_mode = "vector_only"
     elif graph_chunks:
-        chunks = graph_chunks[:top_k]
+        chunks = _apply_vahini_diversity(graph_chunks, top_k=top_k, max_per_vahini=max_per_vahini)
         retrieval_mode = "concept_graph_fallback"
     else:
         chunks = []

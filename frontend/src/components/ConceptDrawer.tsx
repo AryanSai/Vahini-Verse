@@ -67,6 +67,7 @@ export default function ConceptDrawer({
   const [metaphorLoading, setMetaphorLoading] = useState(false);
   const [metaphorData, setMetaphorData] =
     useState<MetaphorExplanationResponse | null>(null);
+  const [expandedPassages, setExpandedPassages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setActiveEvidence(null);
@@ -525,36 +526,60 @@ export default function ConceptDrawer({
                     </div>
 
                     <div className="space-y-2.5">
-                      {group.chunks.map((ch) => (
-                        <div
-                          key={ch.chunk_id}
-                          className="rounded-lg border border-zinc-800/90 bg-[#090a0f]/85 p-3"
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                            <span className="truncate font-medium text-slate-300">
-                              {cleanInlineText(ch.section_title)}
-                            </span>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {ch.salience === "primary" && (
-                                <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-                                  Primary
-                                </span>
-                              )}
-                              <span className="font-mono-telemetry text-[10px]">
-                                p. {ch.page_start}
-                                {ch.page_end !== ch.page_start ? `–${ch.page_end}` : ""}
+                      {group.chunks.map((ch) => {
+                        const isExpanded = Boolean(expandedPassages[ch.chunk_id]);
+                        return (
+                          <button
+                            key={ch.chunk_id}
+                            type="button"
+                            onClick={() =>
+                              setExpandedPassages((prev) => ({
+                                ...prev,
+                                [ch.chunk_id]: !isExpanded,
+                              }))
+                            }
+                            className="group block w-full rounded-lg border border-zinc-800/90 bg-[#090a0f]/85 p-3 text-left transition hover:border-sky-400/45 hover:bg-[#0d1018]"
+                          >
+                            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                              <span className="truncate font-medium text-slate-300">
+                                {cleanInlineText(ch.section_title)}
                               </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {ch.salience === "primary" && (
+                                  <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                                    Primary
+                                  </span>
+                                )}
+                                <span className="font-mono-telemetry text-[10px]">
+                                  p. {ch.page_start}
+                                  {ch.page_end !== ch.page_start ? `–${ch.page_end}` : ""}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                          <div className="space-y-2.5 text-[13px] leading-[1.65] text-slate-200">
-                            {formatPassageParagraphs(ch.text).map((para, idx) => (
-                              <p key={idx} className="text-left">
-                                {para}
-                              </p>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
+                            {isExpanded ? (
+                              <div className="space-y-2.5 text-[13px] leading-[1.65] text-slate-200">
+                                {formatPassageParagraphs(ch.text).map((para, idx) => (
+                                  <p key={idx} className="text-left">
+                                    {para}
+                                  </p>
+                                ))}
+                                <div className="pt-0.5 text-[11px] font-medium text-amber-300/80">
+                                  Click to collapse ↑
+                                </div>
+                              </div>
+                            ) : (
+                              <div>
+                                <p className="line-clamp-3 text-[13px] leading-[1.6] text-slate-300">
+                                  {cleanInlineText(ch.text)}
+                                </p>
+                                <div className="mt-1.5 text-[11px] font-medium text-sky-300/80 group-hover:text-sky-200">
+                                  Click to read full passage →
+                                </div>
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}

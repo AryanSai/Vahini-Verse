@@ -139,9 +139,8 @@ export default function AskPanel({
     onHighlightVahinis([]);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
+  const submitQuestion = async (rawQuestion: string) => {
+    const q = rawQuestion.trim();
     if (!q || loading) return;
 
     const userMsgId = `u-${Date.now()}`;
@@ -244,6 +243,11 @@ export default function AskPanel({
     }
   };
 
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitQuestion(question);
+  };
+
   return (
     <aside className="celestial-panel-gold fixed bottom-4 right-4 top-[84px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-2xl bg-[#0b0f1c]/92">
       {/* Header */}
@@ -329,13 +333,15 @@ export default function AskPanel({
             </p>
             <div className="space-y-2 pt-1">
               {[
-                "What does Baba say about selfless love (prema)?",
+                "What does Prema Vahini say about selfless love (prema)?",
+                "Compare Bhakti and Jnana across the Vahinis.",
                 "How do discrimination (viveka) and detachment (vairagya) relate?",
-                "How can one calm the restless mind?",
+                "What metaphor does Baba use to describe the restless mind?",
               ].map((sample) => (
                 <button
                   key={sample}
-                  onClick={() => setQuestion(sample)}
+                  type="button"
+                  onClick={() => void submitQuestion(sample)}
                   className="block w-full rounded-xl border border-slate-800/90 bg-slate-900/60 px-3.5 py-2.5 text-left text-slate-300 transition hover:border-amber-400/45 hover:bg-amber-500/5 hover:text-amber-100"
                 >
                   {sample}
@@ -437,7 +443,7 @@ export default function AskPanel({
                           <div className="mt-0.5 text-[11px] text-slate-400">
                             {cleanInlineText(cit.section_title)}
                           </div>
-                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
+                          <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-300">
                             {cleanInlineText(cit.snippet)}
                           </p>
                         </button>

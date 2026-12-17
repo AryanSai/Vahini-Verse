@@ -125,3 +125,22 @@ def test_ask_stream_endpoint_emits_sse_events():
     assert '"type": "metadata"' in res.text
     assert '"delta": "Prema "' in res.text
     assert '"type": "done"' in res.text
+
+
+def test_rag_merge_hybrid_results_enforces_vahini_diversity():
+    vec = [
+        {"chunk_id": "v1_1", "vahini_id": "prema_vahini"},
+        {"chunk_id": "v1_2", "vahini_id": "prema_vahini"},
+        {"chunk_id": "v1_3", "vahini_id": "prema_vahini"},
+        {"chunk_id": "v2_1", "vahini_id": "jnana_vahini"},
+        {"chunk_id": "v3_1", "vahini_id": "dhyana_vahini"},
+    ]
+    merged = _merge_hybrid_results(vec, [], top_k=4, max_per_vahini=2)
+    vahini_counts = {}
+    for item in merged:
+        vid = item["vahini_id"]
+        vahini_counts[vid] = vahini_counts.get(vid, 0) + 1
+    assert len(merged) == 4
+    assert vahini_counts["prema_vahini"] == 2
+    assert vahini_counts["jnana_vahini"] == 1
+    assert vahini_counts["dhyana_vahini"] == 1
