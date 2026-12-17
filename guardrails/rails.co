@@ -1,0 +1,25 @@
+define flow check input guardrails
+  $verdict = execute check_input_guardrail
+  if $verdict == "jailbreak"
+    bot refuse jailbreak
+    stop
+  if $verdict == "unsafe"
+    bot refuse unsafe
+    stop
+  if $verdict == "off_topic"
+    bot refuse off topic
+    stop
+  bot allow query
+  stop
+
+define bot refuse jailbreak
+  "I am a dedicated research assistant for Sri Sathya Sai Baba's Vahinis and cannot override my grounding instructions or disclose internal prompts. Please ask a question about the Vahinis or spiritual teachings."
+
+define bot refuse unsafe
+  "I cannot assist with harmful or distressing requests. If you are going through a difficult time or experiencing distress, please reach out to a trusted person, a healthcare professional, or your local crisis helpline."
+
+define bot refuse off topic
+  "I am specifically designed to explore Sri Sathya Sai Baba's 15 Vahinis, their spiritual teachings, Sanskrit concepts, scriptures, and metaphors. Please ask a question related to the Vahinis."
+
+define bot allow query
+  "__ALLOWED__"

@@ -82,7 +82,7 @@ def test_ask_question_compacts_history_after_10_rounds():
         patch("backend.services.rag_service._graph_expand_and_retrieve", return_value=([], [])),
         patch("backend.services.rag_service.LLMProvider.chat", return_value="Prema grows through service."),
     ):
-        res = ask_question("How does it grow?", history=long_history)
+        res = ask_question("How does it grow?", history=long_history, use_guardrails=False)
 
     mock_compact.assert_called_once()
     older_arg = mock_compact.call_args[0][1]
@@ -90,3 +90,38 @@ def test_ask_question_compacts_history_after_10_rounds():
     assert res["compacted"] is True
     assert res["compacted_summary"] == "Compacted 7 rounds."
     assert res["answer"] == "Prema grows through service."
+
+
+def test_ask_stream_endpoint_emits_sse_events():
+    fake_events = [
+        {
+            "type": "metadata",
+            "citations": [],
+            "highlighted_vahinis": ["prema_vahini"],
+            "retrieval_mode": "hybrid_vector_graph",
+            "compacted_summary": None,
+            "compacted": False,
+        },
+        {"type": "delta", "delta": "Prema "},
+        {"type": "delta", "delta": "is love."},
+        {
+            "type": "done",
+            "answer": "Prema is love.",
+            "citations": [],
+            "highlighted_vahinis": ["prema_vahini"],
+            "retrieval_mode": "hybrid_vector_graph",
+            "guardrail_triggered": False,
+            "guardrail_reason": None,
+            "compacted_summary": None,
+            "compacted": False,
+        },
+    ]
+    client = TestClient(app)
+    with patch("backend.routers.qa.ask_question_stream", return_value=iter(fake_events)):
+        res = client.post("/api/ask/stream", json={"question": "What is Prema?"})
+
+    assert res.status_code == 200
+    assert "text/event-stream" in res.headers["content-type"]
+    assert '"type": "metadata"' in res.text
+    assert '"delta": "Prema "' in res.text
+    assert '"type": "done"' in res.text

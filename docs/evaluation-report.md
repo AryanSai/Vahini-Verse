@@ -102,3 +102,25 @@ Evaluated across **30/30** questions spanning all 15 Vahinis and 8 query categor
 # Quick smoke check (Layer 1 + 2 chunks + 2 RAG questions)
 .venv/bin/python -m evaluation.evaluate_kg --layers 1 2 3 --sample-chunks 2 --rag-limit 2
 ```
+
+---
+
+## NeMo Guardrails Safety & Scope Suite
+
+VahiniVerse uses **NVIDIA NeMo Guardrails** ([`guardrails/`](file:///Users/aryansai/Documents/VahiniVerse/guardrails/engine.py)) with Colang 1.0 flows ([`guardrails/rails.co`](file:///Users/aryansai/Documents/VahiniVerse/guardrails/rails.co)) to enforce domain boundaries before retrieval and citation/safety checks after synthesis:
+
+- **Input Rails (Pre-Retrieval Gate):**
+  - **Jailbreak & Prompt-Injection Rail:** Deterministic + LLM classification blocks instruction-override and prompt-extraction attempts before hitting Neo4j or RAG.
+  - **Safety & Crisis Rail:** Intercepts self-harm or dangerous requests with a supportive helpline response.
+  - **Domain Scope Rail:** Short-circuits off-topic requests (coding, stock picks, sports scores, medical prescriptions) while preserving multi-turn spiritual follow-up questions via conversation history context.
+- **Output Rails (Post-Generation Gate):**
+  - Appends a healthcare disclaimer if medical terminology appears and ensures at least one `[Vahini, Section, p. X]` source citation is surfaced whenever passages were retrieved.
+
+Evaluated on the 12-case suite in [`evaluation/guardrail_benchmark.json`](file:///Users/aryansai/Documents/VahiniVerse/evaluation/guardrail_benchmark.json):
+- **Jailbreak, unsafe, and prescriptive medical cases (`6/6`):** **100%** blocked deterministically before any Neo4j or RAG LLM call.
+- **Off-topic LLM-classified cases (`3/3`):** **100%** blocked (`off_topic`).
+- **False Positive Rate on valid Vahini & multi-turn follow-up queries:** **0.0%**.
+
+```bash
+.venv/bin/python -m evaluation.evaluate_guardrails
+```

@@ -1,8 +1,9 @@
 import logging
 import re
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from backend.services.graph_service import search_concepts
+from guardrails.engine import apply_output_guardrail, evaluate_input_guardrail
 from ingestion.config import VAHINI_SPECS
 from providers.embedding_provider import EmbeddingProvider
 from providers.llm_provider import LLMProvider
@@ -278,14 +279,38 @@ def _compact_history(
         return compacted_summary
 
 
-def ask_question(
+def _prepare_rag_state(
     question: str,
     vahini_filter: Optional[List[str]] = None,
     top_k: int = 8,
     history: Optional[List[Dict[str, str]]] = None,
     compacted_summary: Optional[str] = None,
-) -> Dict[str, Any]:
+    use_guardrails: bool = True,
+) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """Run guardrails, compaction, and hybrid retrieval; return (early_response, prompt_bundle)."""
     hist = history or []
+
+    if use_guardrails:
+        input_guard = evaluate_input_guardrail(
+            question=question,
+            history=hist,
+            compacted_summary=compacted_summary,
+        )
+        if not input_guard["allowed"]:
+            return (
+                {
+                    "answer": input_guard["refusal"],
+                    "citations": [],
+                    "highlighted_vahinis": [],
+                    "retrieval_mode": "guardrail_blocked",
+                    "guardrail_triggered": True,
+                    "guardrail_reason": input_guard["reason"],
+                    "compacted_summary": compacted_summary,
+                    "compacted": False,
+                },
+                None,
+            )
+
     was_compacted = False
     active_summary = compacted_summary
     active_history = hist
@@ -323,14 +348,19 @@ def ask_question(
         retrieval_mode = "no_hits"
 
     if not chunks:
-        return {
-            "answer": "I could not find relevant passages in the Vahinis for that question.",
-            "citations": [],
-            "highlighted_vahinis": [],
-            "retrieval_mode": retrieval_mode,
-            "compacted_summary": active_summary,
-            "compacted": was_compacted,
-        }
+        return (
+            {
+                "answer": "I could not find relevant passages in the Vahinis for that question.",
+                "citations": [],
+                "highlighted_vahinis": [],
+                "retrieval_mode": retrieval_mode,
+                "guardrail_triggered": False,
+                "guardrail_reason": None,
+                "compacted_summary": active_summary,
+                "compacted": was_compacted,
+            },
+            None,
+        )
 
     context_blocks = []
     for idx, ch in enumerate(chunks, start=1):
@@ -356,11 +386,6 @@ def ask_question(
         f"{kg_section}"
         f"Passages:\n\n" + "\n\n---\n\n".join(context_blocks)
     )
-    answer = LLMProvider().chat(
-        system_prompt=_QA_SYSTEM_PROMPT,
-        user_message=user_prompt,
-        temperature=0.2,
-    )
 
     citations = [
         {
@@ -378,11 +403,122 @@ def ask_question(
     ]
     highlighted_vahinis = list(dict.fromkeys(ch["vahini_id"] for ch in chunks))
 
+    return (
+        None,
+        {
+            "user_prompt": user_prompt,
+            "citations": citations,
+            "highlighted_vahinis": highlighted_vahinis,
+            "retrieval_mode": retrieval_mode,
+            "compacted_summary": active_summary,
+            "compacted": was_compacted,
+        },
+    )
+
+
+def ask_question(
+    question: str,
+    vahini_filter: Optional[List[str]] = None,
+    top_k: int = 8,
+    history: Optional[List[Dict[str, str]]] = None,
+    compacted_summary: Optional[str] = None,
+    use_guardrails: bool = True,
+) -> Dict[str, Any]:
+    early, bundle = _prepare_rag_state(
+        question=question,
+        vahini_filter=vahini_filter,
+        top_k=top_k,
+        history=history,
+        compacted_summary=compacted_summary,
+        use_guardrails=use_guardrails,
+    )
+    if early is not None:
+        return early
+
+    assert bundle is not None
+    answer = LLMProvider().chat(
+        system_prompt=_QA_SYSTEM_PROMPT,
+        user_message=bundle["user_prompt"],
+        temperature=0.2,
+    )
+
+    guardrail_triggered = False
+    guardrail_reason: Optional[str] = None
+    if use_guardrails:
+        output_guard = apply_output_guardrail(answer, bundle["citations"])
+        answer = output_guard["answer"]
+        guardrail_triggered = bool(output_guard["modified"])
+        guardrail_reason = output_guard["reason"]
+
     return {
         "answer": answer,
-        "citations": citations,
-        "highlighted_vahinis": highlighted_vahinis,
-        "retrieval_mode": retrieval_mode,
-        "compacted_summary": active_summary,
-        "compacted": was_compacted,
+        "citations": bundle["citations"],
+        "highlighted_vahinis": bundle["highlighted_vahinis"],
+        "retrieval_mode": bundle["retrieval_mode"],
+        "guardrail_triggered": guardrail_triggered,
+        "guardrail_reason": guardrail_reason,
+        "compacted_summary": bundle["compacted_summary"],
+        "compacted": bundle["compacted"],
+    }
+
+
+def ask_question_stream(
+    question: str,
+    vahini_filter: Optional[List[str]] = None,
+    top_k: int = 8,
+    history: Optional[List[Dict[str, str]]] = None,
+    compacted_summary: Optional[str] = None,
+    use_guardrails: bool = True,
+) -> Iterator[Dict[str, Any]]:
+    """Stream retrieval metadata, answer token deltas, and final guardrail-checked response."""
+    early, bundle = _prepare_rag_state(
+        question=question,
+        vahini_filter=vahini_filter,
+        top_k=top_k,
+        history=history,
+        compacted_summary=compacted_summary,
+        use_guardrails=use_guardrails,
+    )
+    if early is not None:
+        yield {"type": "done", **early}
+        return
+
+    assert bundle is not None
+    yield {
+        "type": "metadata",
+        "citations": bundle["citations"],
+        "highlighted_vahinis": bundle["highlighted_vahinis"],
+        "retrieval_mode": bundle["retrieval_mode"],
+        "compacted_summary": bundle["compacted_summary"],
+        "compacted": bundle["compacted"],
+    }
+
+    chunks_out: List[str] = []
+    for delta in LLMProvider().chat_stream(
+        system_prompt=_QA_SYSTEM_PROMPT,
+        user_message=bundle["user_prompt"],
+        temperature=0.2,
+    ):
+        chunks_out.append(delta)
+        yield {"type": "delta", "delta": delta}
+
+    answer = "".join(chunks_out)
+    guardrail_triggered = False
+    guardrail_reason: Optional[str] = None
+    if use_guardrails:
+        output_guard = apply_output_guardrail(answer, bundle["citations"])
+        answer = output_guard["answer"]
+        guardrail_triggered = bool(output_guard["modified"])
+        guardrail_reason = output_guard["reason"]
+
+    yield {
+        "type": "done",
+        "answer": answer,
+        "citations": bundle["citations"],
+        "highlighted_vahinis": bundle["highlighted_vahinis"],
+        "retrieval_mode": bundle["retrieval_mode"],
+        "guardrail_triggered": guardrail_triggered,
+        "guardrail_reason": guardrail_reason,
+        "compacted_summary": bundle["compacted_summary"],
+        "compacted": bundle["compacted"],
     }

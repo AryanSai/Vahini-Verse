@@ -1,6 +1,6 @@
 import os
 import logging
-from typing import Optional, Type, TypeVar
+from typing import Iterator, Optional, Type, TypeVar
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from providers.groq_client import GroqClientManager
@@ -89,3 +89,30 @@ class LLMProvider:
             response_model=response_model,
         )
         return response_model.model_validate_json(raw_json)
+
+    def chat_stream(
+        self,
+        system_prompt: str,
+        user_message: str,
+        temperature: float = 0.7,
+    ) -> Iterator[str]:
+        """Stream text deltas from the LLM chat completion API."""
+        try:
+            stream = self.client.chat.completions.create(
+                model=self.model,
+                temperature=temperature,
+                stream=True,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_message},
+                ],
+            )
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
+        except Exception as e:
+            logger.error(f"LLM stream failed: {e}")
+            raise RuntimeError(f"LLM stream failed: {e}")

@@ -162,6 +162,8 @@ export interface AskResponse {
   citations: AskCitation[];
   highlighted_vahinis: string[];
   retrieval_mode: string;
+  guardrail_triggered?: boolean;
+  guardrail_reason?: string | null;
   compacted_summary?: string | null;
   compacted?: boolean;
 }

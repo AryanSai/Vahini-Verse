@@ -10,6 +10,7 @@
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Three.js](https://img.shields.io/badge/Three.js-3D%20Constellations-000000?style=flat-square&logo=three.js&logoColor=white)](https://threejs.org/)
 [![DeepEval](https://img.shields.io/badge/DeepEval-RAG%20%2B%20KG%20Eval-6366F1?style=flat-square)](https://docs.confident-ai.com/)
+[![NeMo Guardrails](https://img.shields.io/badge/NeMo%20Guardrails-Colang%20Input%2FOutput-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://github.com/NVIDIA/NeMo-Guardrails)
 
 <img src="docs/screenshots/01-hero-cover.png" alt="VahiniVerse 2.5D Parallax Opening Cover" width="100%" />
 
@@ -81,9 +82,12 @@ Scroll through five nocturnal observatory scenes (`3840x2160` multi-plane WebP l
   - Combines deterministic glossary/italic matching with structured LLM extraction (Pydantic-validated JSON) for primary/passing concepts, practices, people/deities, scriptures, metaphors, and 6 typed semantic relationships (`LEADS_TO`, `OPPOSES`, `REQUIRES`, `MANIFESTS_AS`, `ALLEVIATES`, `CULTIVATES`).
 - **Entity Canonicalization & Deduplication (`ingestion/canonicalizer.py`)**
   - Repairs PDF line-break hyphenation artifacts, filters noisy clause fragments, normalizes English/Sanskrit plurals and transliteration variants (e.g., `bhakthi` -> `bhakti`, `sadhakas` -> `sadhaka`), and maps **14,543 surface aliases** into **7,903 canonical concepts**.
-- **Hybrid Vector + Graph-Hop RAG (`backend/services/rag_service.py`)**
+- **Hybrid Vector + Graph-Hop RAG & SSE Streaming (`backend/services/rag_service.py`, `backend/routers/qa.py`)**
   - Combines Neo4j cosine vector search (`gemini-embedding-001`, 768-dim) with **1-hop Knowledge Graph `RELATED_TO` traversal**, Vahini-intent scoping, and **Reciprocal Rank Fusion (RRF)** re-ranking.
-  - Injects explicit Knowledge Graph concept relationships alongside passage citations (`[Vahini Name, Section, p. X]`) into LLM synthesis (Groq), with graceful concept-graph fallback.
+  - Streams answers token-by-token over **Server-Sent Events (`/api/ask/stream`)** while illuminating cited constellations in 3D as soon as retrieval metadata arrives, and injects explicit Knowledge Graph concept relationships alongside passage citations (`[Vahini Name, Section, p. X]`).
+- **Safety & Scope Enforcement via NeMo Guardrails (`guardrails/config.yml`, `rails.co`, `actions.py`)**
+  - **Pre-Retrieval Input Rails (Colang 1.0):** Combines zero-latency deterministic rules with a decoupled **Gemini Flash Lite** (`GUARDRAIL_MODEL=gemini-3.5-flash-lite`) scope classifier to block prompt injections/jailbreaks, unsafe/self-harm requests, and off-topic queries (coding, finance, sports, medical prescriptions) *before* touching Neo4j or RAG synthesis—while preserving multi-turn spiritual follow-ups via conversation context.
+  - **Post-Generation Output Rails:** Enforces grounded `[Vahini, Section, p. X]` citations when passages are retrieved, appends healthcare disclaimers on medical terminology, and surfaces `guardrail_triggered` / `guardrail_reason` badges in `AskPanel`.
 
 ---
 
@@ -98,13 +102,16 @@ flowchart LR
     Canon --> Neo4j["Neo4j Graph + Vector Index"]
     Embedder --> Neo4j
 
-    User["Seeker Query"] --> API["FastAPI Backend"]
+    User["Seeker Query"] --> InRail["NeMo Guardrails (Input Rails)"]
+    InRail -->|Allowed| API["FastAPI Backend"]
+    InRail -->|Blocked| UI["Next.js 15 + Three.js Explorer"]
     API --> Vector["Cosine Vector Search"]
     API --> Graph["1-Hop KG Traversal"]
     Vector --> RRF["Reciprocal Rank Fusion"]
     Graph --> RRF
-    RRF --> LLM["Groq LLM (Cited Synthesis)"]
-    LLM --> UI["Next.js 15 + Three.js Explorer"]
+    RRF --> LLM["Groq LLM (SSE Stream)"]
+    LLM --> OutRail["Output Rails (Citations & Tone)"]
+    OutRail --> UI
 ```
 
 ---
@@ -114,7 +121,8 @@ flowchart LR
 | Layer | Technologies |
 | :--- | :--- |
 | **Graph & Vector DB** | Neo4j (`neo4j>=5.28.0`) — Vector Index (`cosine`, 768-dim) + Full-Text Index |
-| **AI / Retrieval** | Google GenAI (`gemini-embedding-001`), Groq (`openai/gpt-oss-120b`), Hybrid RRF + 1-Hop KG |
+| **AI / Retrieval** | Google GenAI (`gemini-embedding-001`), Groq (`openai/gpt-oss-120b` SSE), Hybrid RRF + 1-Hop KG |
+| **Safety & Eval** | NVIDIA NeMo Guardrails (`0.25+`, Colang 1.0 + `gemini-3.5-flash-lite`), DeepEval (`4.3+`) |
 | **Ingestion & NLP** | Python 3.13+, PyMuPDF (`pymupdf>=1.25.0`), Pydantic v2 |
 | **Backend API** | FastAPI (`>=0.115.0`), Uvicorn (`>=0.34.0`), Pytest (`>=8.0.0`) |
 | **Frontend UI** | Next.js 15, React 19, TypeScript 5.7, Tailwind CSS v4, Three.js, `react-force-graph-3d` / `2d`, Lucide Icons |
@@ -145,6 +153,7 @@ To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse inc
 | **DeepEval Faithfulness (30 Qs)** | **0.996** (**100.0%** pass rate) |
 | **DeepEval Answer Relevancy (30 Qs)** | **0.985** (**100.0%** pass rate) |
 | **DeepEval Contextual Relevancy (30 Qs)** | **0.604** (**36.7%** pass rate) |
+| **NeMo Guardrails (12-case Adversarial/Scope Suite)** | **100%** accuracy (`12/12`) · **100%** block rate · **0.0%** false positive rate |
 
 ---
 
@@ -154,7 +163,8 @@ To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse inc
 VahiniVerse/
 ├── data/                  # 16 source Vahini PDFs
 ├── ingestion/             # Modular ETL pipeline (parse -> extract -> canonicalize -> embed -> load)
-├── evaluation/            # 3-layer DeepEval KG & 30-case RAG Triad evaluation suite
+├── guardrails/            # NeMo Guardrails Colang flows, input/output rails, and actions
+├── evaluation/            # 3-layer DeepEval KG & 30-case RAG Triad + Guardrails eval suite
 ├── providers/             # Swappable LLM, Embedding, and Neo4j drivers
 ├── backend/               # FastAPI service (graph, concepts, and hybrid Q&A routers)
 ├── frontend/              # Next.js 15 + 4K 2.5D Parallax Homepage + Three.js Explorer

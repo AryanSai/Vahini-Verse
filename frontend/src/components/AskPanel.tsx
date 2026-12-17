@@ -8,11 +8,12 @@ import {
   MessageSquare,
   RotateCcw,
   Send,
+  ShieldAlert,
   Sparkles,
   X,
 } from "lucide-react";
 import { FormEvent, Fragment, ReactNode, useEffect, useRef, useState } from "react";
-import { askVahinis } from "@/lib/api";
+import { askVahinisStream } from "@/lib/api";
 import { cleanInlineText, formatPassageParagraphs } from "@/lib/formatText";
 import type { AskCitation, ChatTurn } from "@/lib/types";
 
@@ -22,6 +23,8 @@ interface ChatMessageItem {
   content: string;
   citations?: AskCitation[];
   retrieval_mode?: string;
+  guardrail_triggered?: boolean;
+  guardrail_reason?: string | null;
 }
 
 function renderInlineMarkdown(text: string): ReactNode[] {
@@ -149,35 +152,91 @@ export default function AskPanel({
 
     try {
       const filter = isScoped && activeVahiniId ? [activeVahiniId] : null;
-      const res = await askVahinis(q, filter, 8, apiHistory, compactedSummary);
-
       const assistantMsgId = `a-${Date.now()}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantMsgId,
-          role: "assistant",
-          content: res.answer,
-          citations: res.citations,
-          retrieval_mode: res.retrieval_mode,
+      let createdBubble = false;
+      let streamedText = "";
+
+      await askVahinisStream(q, filter, 8, apiHistory, compactedSummary, {
+        onMetadata: (meta) => {
+          createdBubble = true;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: assistantMsgId,
+              role: "assistant",
+              content: "",
+              citations: meta.citations,
+              retrieval_mode: meta.retrieval_mode,
+            },
+          ]);
+          setExpandedCitations((prev) => ({ ...prev, [assistantMsgId]: true }));
+          onHighlightVahinis(meta.highlighted_vahinis);
         },
-      ]);
-      setExpandedCitations((prev) => ({ ...prev, [assistantMsgId]: true }));
+        onDelta: (delta) => {
+          streamedText += delta;
+          if (!createdBubble) {
+            createdBubble = true;
+            setMessages((prev) => [
+              ...prev,
+              { id: assistantMsgId, role: "assistant", content: streamedText },
+            ]);
+          } else {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId ? { ...m, content: streamedText } : m
+              )
+            );
+          }
+        },
+        onDone: (res) => {
+          if (!createdBubble) {
+            createdBubble = true;
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: assistantMsgId,
+                role: "assistant",
+                content: res.answer,
+                citations: res.citations,
+                retrieval_mode: res.retrieval_mode,
+                guardrail_triggered: res.guardrail_triggered,
+                guardrail_reason: res.guardrail_reason,
+              },
+            ]);
+          } else {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      content: res.answer,
+                      citations: res.citations,
+                      retrieval_mode: res.retrieval_mode,
+                      guardrail_triggered: res.guardrail_triggered,
+                      guardrail_reason: res.guardrail_reason,
+                    }
+                  : m
+              )
+            );
+          }
+          setExpandedCitations((prev) => ({ ...prev, [assistantMsgId]: true }));
 
-      const nextHistory: ChatTurn[] = [
-        ...apiHistory,
-        { role: "user", content: q },
-        { role: "assistant", content: res.answer },
-      ];
+          const nextHistory: ChatTurn[] = [
+            ...apiHistory,
+            { role: "user", content: q },
+            { role: "assistant", content: res.answer },
+          ];
 
-      if (res.compacted && res.compacted_summary) {
-        setCompactedSummary(res.compacted_summary);
-        setApiHistory(nextHistory.slice(-6));
-      } else {
-        setApiHistory(nextHistory);
-      }
+          if (res.compacted && res.compacted_summary) {
+            setCompactedSummary(res.compacted_summary);
+            setApiHistory(nextHistory.slice(-6));
+          } else {
+            setApiHistory(nextHistory);
+          }
 
-      onHighlightVahinis(res.highlighted_vahinis);
+          onHighlightVahinis(res.highlighted_vahinis);
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to query VahiniVerse");
     } finally {
@@ -305,9 +364,25 @@ export default function AskPanel({
             <div key={msg.id} className="space-y-2.5">
               <div className="rounded-xl border border-amber-500/25 bg-slate-900/75 p-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-amber-400">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Grounded Answer</span>
+                  <div
+                    className={`flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider ${
+                      msg.guardrail_triggered ? "text-rose-300" : "text-amber-400"
+                    }`}
+                  >
+                    {msg.guardrail_triggered ? (
+                      <>
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        <span>
+                          Guardrail Active
+                          {msg.guardrail_reason ? ` · ${msg.guardrail_reason}` : ""}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Grounded Answer</span>
+                      </>
+                    )}
                   </div>
                   {msg.retrieval_mode && (
                     <span className="font-mono-telemetry rounded-full border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] text-slate-400">

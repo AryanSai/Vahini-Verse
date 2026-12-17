@@ -97,3 +97,77 @@ export function askVahinis(
     }),
   });
 }
+
+export interface AskStreamMetadata {
+  citations: AskResponse["citations"];
+  highlighted_vahinis: string[];
+  retrieval_mode: string;
+  compacted_summary?: string | null;
+  compacted?: boolean;
+}
+
+export interface AskStreamHandlers {
+  onMetadata?: (meta: AskStreamMetadata) => void;
+  onDelta?: (delta: string) => void;
+  onDone?: (res: AskResponse) => void;
+}
+
+export async function askVahinisStream(
+  question: string,
+  vahiniFilter: string[] | null | undefined,
+  topK = 8,
+  history: ChatTurn[] = [],
+  compactedSummary: string | null | undefined,
+  handlers: AskStreamHandlers
+): Promise<void> {
+  const res = await fetch("/api/ask/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question,
+      vahini_filter: vahiniFilter && vahiniFilter.length > 0 ? vahiniFilter : null,
+      top_k: topK,
+      history,
+      compacted_summary: compactedSummary ?? null,
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`API ${res.status}: ${text}`);
+  }
+  if (!res.body) {
+    throw new Error("Streaming response body unavailable");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+
+    for (const frame of frames) {
+      const dataLine = frame
+        .split("\n")
+        .find((line) => line.startsWith("data: "));
+      if (!dataLine) continue;
+
+      const payload = JSON.parse(dataLine.slice(6));
+      if (payload.type === "metadata") {
+        handlers.onMetadata?.(payload as AskStreamMetadata);
+      } else if (payload.type === "delta") {
+        handlers.onDelta?.(payload.delta ?? "");
+      } else if (payload.type === "done") {
+        handlers.onDone?.(payload as AskResponse);
+      } else if (payload.type === "error") {
+        throw new Error(payload.detail || "Streaming Q&A failed");
+      }
+    }
+  }
+}
