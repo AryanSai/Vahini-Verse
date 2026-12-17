@@ -9,6 +9,7 @@
 [![Neo4j](https://img.shields.io/badge/Neo4j-Graph%20%2B%20Vector-008CC1?style=flat-square&logo=neo4j&logoColor=white)](https://neo4j.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Three.js](https://img.shields.io/badge/Three.js-3D%20Constellations-000000?style=flat-square&logo=three.js&logoColor=white)](https://threejs.org/)
+[![DeepEval](https://img.shields.io/badge/DeepEval-RAG%20%2B%20KG%20Eval-6366F1?style=flat-square)](https://docs.confident-ai.com/)
 
 <img src="docs/screenshots/01-hero-cover.png" alt="VahiniVerse 2.5D Parallax Opening Cover" width="100%" />
 
@@ -125,29 +126,25 @@ flowchart LR
 - **15** `Vahini` constellations (16 PDF volumes)
 - **396** `Section` nodes
 - **3,248** `Chunk` nodes (**100%** embedded with 768-dim vectors)
-- **7,885** canonicalized `Concept` nodes (**0** stale nodes; **839** cross-Vahini bridge concepts)
-- **681** `PersonOrDeity` nodes, **180** `Scripture` nodes, **1,156** `Metaphor` nodes
-- **32,143** `MENTIONS` edges and **2,740** typed `RELATED_TO` concept-to-concept edges
+- **7,885 -> 6,365** canonicalized `Concept` nodes (**0** stale nodes; **730** cross-Vahini bridge concepts)
+- **679** `PersonOrDeity` nodes, **180** `Scripture` nodes, **1,156** `Metaphor` nodes
+- **24,952** `MENTIONS` edges and **1,949** typed `RELATED_TO` concept-to-concept edges
 
 ---
 
 ## Evaluation & Iterative Improvements
 
-To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse includes a **3-layer automated evaluation suite** (`evaluation/evaluate_kg.py`):
+To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse includes a **3-layer DeepEval evaluation suite** (`evaluation/evaluate_kg.py`) covering Graph Structural Health, `GEval` KG Extraction Quality, and the 30-question Hybrid Graph-RAG Triad (`evaluation/rag_benchmark.json`). See [docs/evaluation-report.md](docs/evaluation-report.md) for the full breakdown.
 
-1. **Layer 1 — Graph Structural Health:** Audits Neo4j node/edge counts, singleton rate, zero-chunk orphan concepts, cross-Vahini bridge density, and stale-node drift against `canonical_concepts.json`.
-2. **Layer 2 — LLM-as-a-Judge Extraction Accuracy:** Scores a stratified sample of chunks across all Vahinis for entity precision (**4.43 / 5**), entity recall (**3.07 / 5**), and relation accuracy (**3.36 / 5**).
-3. **Layer 3 — End-to-End Hybrid RAG Benchmark:** Evaluates retrieval Vahini hit rate, answer faithfulness, and relevance across single-Vahini and cross-Vahini synthesis questions.
-
-| Metric | Before | After |
-| :--- | :---: | :---: |
-| **Neo4j `Concept` nodes** | 10,419 | **7,885** (-2,538 stale/noisy pruned) |
-| **Stale concepts in Neo4j** | 2,516 | **0** |
-| **Zero-chunk orphan concepts** | 1,495 | **933** |
-| **Singleton concepts** | 6,423 | **4,834** |
-| **RAG Vahini Hit Rate (8 Qs)** | 87.5% | **87.5%** |
-| **RAG Faithfulness (1-5)** | 3.88 | **5.00** |
-| **RAG Relevance (1-5)** | 4.75 | **5.00** |
+| Layer / Metric | Result (30-Case Consolidated) |
+| :--- | :---: |
+| **Neo4j `Concept` nodes** | **6,365** (`0` stale nodes) |
+| **Zero-chunk orphan concepts** | **486** (down from 1,495) |
+| **Layer 2 `GEval` Extraction (5 chunks)** | Precision **1.00** · Recall **1.00** · Relation **1.00** |
+| **RAG Vahini Hit Rate (30 Qs, 8 categories)** | **96.7%** (29 / 30; 100% in 7/8 categories) |
+| **DeepEval Faithfulness (30 Qs)** | **0.996** (**100.0%** pass rate) |
+| **DeepEval Answer Relevancy (30 Qs)** | **0.985** (**100.0%** pass rate) |
+| **DeepEval Contextual Relevancy (30 Qs)** | **0.604** (**36.7%** pass rate) |
 
 ---
 
@@ -157,7 +154,7 @@ To validate Knowledge Graph quality and end-to-end RAG accuracy, VahiniVerse inc
 VahiniVerse/
 ├── data/                  # 16 source Vahini PDFs
 ├── ingestion/             # Modular ETL pipeline (parse -> extract -> canonicalize -> embed -> load)
-├── evaluation/            # 3-layer KG structural, extraction, and RAG evaluation suite
+├── evaluation/            # 3-layer DeepEval KG & 30-case RAG Triad evaluation suite
 ├── providers/             # Swappable LLM, Embedding, and Neo4j drivers
 ├── backend/               # FastAPI service (graph, concepts, and hybrid Q&A routers)
 ├── frontend/              # Next.js 15 + 4K 2.5D Parallax Homepage + Three.js Explorer

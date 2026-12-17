@@ -77,7 +77,17 @@ _LEADING_FILLER_RE = re.compile(
 _CLAUSE_START_RE = re.compile(
     r"^(?:we|you|they|he|she|it|but|and|or|if|when|while|though|although|"
     r"because|since|so|that|which|who|whom|whose|what|where|how|why|"
-    r"there|here|not|no|t|s|d|ve|re|ll|m)\b",
+    r"there|thereafter|here|not|no|then|such|"
+    r"do|does|did|can|could|may|might|shall|should|will|would|must|"
+    r"is|are|was|were|be|been|being|has|have|had|"
+    r"become|becomes|became|earned|assigning|established|assumed|pleased|"
+    r"t|s|d|ve|re|ll|m)\b",
+    re.IGNORECASE,
+)
+
+_CLAUSE_MID_VERB_RE = re.compile(
+    r"\b(?:is|are|was|were|can|could|may|might|shall|should|will|would|must|"
+    r"have|has|had|do|does|did|called|consider|establish|attain|emerge)\b",
     re.IGNORECASE,
 )
 
@@ -121,9 +131,16 @@ def _is_valid_concept_term(clean: str) -> bool:
         return False
     if _CLAUSE_START_RE.match(low) and low not in {"non-violence", "non-attachment", "not-self"}:
         return False
+    if len(words) >= 3 and _CLAUSE_MID_VERB_RE.search(low):
+        return False
     if not re.search(r"[a-z]{2,}", low):
         return False
     return True
+
+
+def _is_valid_inline_english(eng: str) -> bool:
+    """Inline English glosses in `English (Sanskrit)` pairs should be concise noun phrases (1-3 words)."""
+    return _is_valid_concept_term(eng) and len(eng.split()) <= 3
 
 
 def _singularize(low: str) -> str:
@@ -230,7 +247,7 @@ def build_alias_index(
                 for p in chunk.inline_pairs:
                     eng = _clean_term_text(p.english).lower()
                     san = _clean_term_text(p.sanskrit).lower()
-                    if _is_valid_concept_term(eng) and _is_valid_concept_term(san):
+                    if _is_valid_inline_english(eng) and _is_valid_concept_term(san):
                         pair_votes[san][eng] += 1
 
     person_names = person_names or set()
@@ -290,8 +307,13 @@ def resolve_concept(
         if cid:
             alias_to_id.setdefault(raw_low, cid)
             return cid
-        if not (_is_valid_concept_term(left) or _is_valid_concept_term(right)):
+        if not _is_valid_concept_term(right) and not _is_valid_concept_term(left):
             return None
+        if not _is_valid_inline_english(left):
+            if not _is_valid_concept_term(right):
+                return None
+            clean = paren_m.group(2).strip()
+            low = right
     else:
         cid = _lookup_alias(low, alias_to_id)
         if cid:

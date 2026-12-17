@@ -58,6 +58,10 @@ def test_canonicalizer_cleans_noise_and_unifies_variants():
     assert resolve_concept("we", concepts, alias_to_id, glossary) is None
     assert resolve_concept("t identify the man-god", concepts, alias_to_id, glossary) is None
     assert resolve_concept("we shall celebrate the rites", concepts, alias_to_id, glossary) is None
+    assert resolve_concept("Do You Consider His Plays", concepts, alias_to_id, glossary) is None
+    assert resolve_concept("Do You Consider His Plays (Leelas)", concepts, alias_to_id, glossary) == "divine_play_leela"
+    assert resolve_concept("Can She Be Called Housewife (Grihini)", concepts, alias_to_id, glossary) == "grihini"
+    assert resolve_concept("Gayatri Is That Which Protects", concepts, alias_to_id, glossary) is None
 
     # Plurals and transliteration variants should unify to curated clusters
     assert resolve_concept("sadhakas", concepts, alias_to_id, glossary) == "aspirant_sadhaka"

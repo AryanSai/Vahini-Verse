@@ -18,6 +18,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "deepeval>=4.3.7",
     "pytest>=8.0.0",
 ]
 

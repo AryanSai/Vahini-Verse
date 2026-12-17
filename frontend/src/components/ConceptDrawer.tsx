@@ -374,15 +374,18 @@ export default function ConceptDrawer({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {data.scriptures!.map((sc) => (
-                    <span
+                    <button
                       key={sc.id}
-                      className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs text-sky-200"
+                      type="button"
+                      onClick={() => onSelectConcept(sc.id)}
+                      title={`Explore passages citing ${sc.name}`}
+                      className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs text-sky-200 transition hover:border-sky-400 hover:bg-sky-500/20"
                     >
                       {sc.name}
                       <span className="ml-1 text-[10px] text-sky-300/70">
                         · {sc.chunk_count}
                       </span>
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>

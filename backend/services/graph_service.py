@@ -170,10 +170,44 @@ def search_concepts(query: str, limit: int = 20) -> List[Dict[str, Any]]:
         {"q": q, "limit": limit},
     )
 
+    scripture_rows = Neo4jManager.execute_read(
+        """
+        MATCH (sc:Scripture)<-[:CITES]-(c:Chunk)
+        WHERE toLower(sc.name) CONTAINS toLower($q)
+        WITH sc, count(DISTINCT c) AS chunk_count
+        RETURN sc.id AS id, sc.name AS name,
+               [] AS sanskrit_terms,
+               [] AS english_aliases,
+               'Scripture cited in the Vahinis' AS definition,
+               chunk_count,
+               CASE WHEN toLower(sc.name) = toLower($q) THEN 9.0 ELSE 1.8 END AS score
+        ORDER BY score DESC, chunk_count DESC
+        LIMIT $limit
+        """,
+        {"q": q, "limit": limit},
+    )
+
+    metaphor_rows = Neo4jManager.execute_read(
+        """
+        MATCH (m:Metaphor)<-[:USES_METAPHOR]-(c:Chunk)
+        WHERE toLower(m.name) CONTAINS toLower($q)
+        WITH m, count(DISTINCT c) AS chunk_count
+        RETURN m.id AS id, m.name AS name,
+               [] AS sanskrit_terms,
+               [] AS english_aliases,
+               'Teaching metaphor across the Vahinis' AS definition,
+               chunk_count,
+               CASE WHEN toLower(m.name) = toLower($q) THEN 8.5 ELSE 1.6 END AS score
+        ORDER BY score DESC, chunk_count DESC
+        LIMIT $limit
+        """,
+        {"q": q, "limit": limit},
+    )
+
     seen_ids = set()
     merged: List[Dict[str, Any]] = []
     for row in sorted(
-        person_rows + concept_rows,
+        person_rows + scripture_rows + metaphor_rows + concept_rows,
         key=lambda r: (r["score"], r["chunk_count"]),
         reverse=True,
     ):
@@ -203,7 +237,7 @@ def get_concept_paragraphs(
         """,
         {"concept_id": concept_id},
     )
-    is_person = False
+    entity_kind = "concept"
     if not concept_rows:
         concept_rows = Neo4jManager.execute_read(
             """
@@ -216,14 +250,43 @@ def get_concept_paragraphs(
             """,
             {"concept_id": concept_id},
         )
-        is_person = bool(concept_rows)
+        if concept_rows:
+            entity_kind = "person"
+    if not concept_rows:
+        concept_rows = Neo4jManager.execute_read(
+            """
+            MATCH (sc:Scripture {id: $concept_id})
+            RETURN sc.id AS id, sc.name AS name,
+                   [] AS sanskrit_terms,
+                   [] AS english_aliases,
+                   'Scripture cited across the Vahinis' AS definition,
+                   'scripture' AS category
+            """,
+            {"concept_id": concept_id},
+        )
+        if concept_rows:
+            entity_kind = "scripture"
+    if not concept_rows:
+        concept_rows = Neo4jManager.execute_read(
+            """
+            MATCH (m:Metaphor {id: $concept_id})
+            RETURN m.id AS id, m.name AS name,
+                   [] AS sanskrit_terms,
+                   [] AS english_aliases,
+                   'Teaching metaphor across the Vahinis' AS definition,
+                   'metaphor' AS category
+            """,
+            {"concept_id": concept_id},
+        )
+        if concept_rows:
+            entity_kind = "metaphor"
     if not concept_rows:
         return {"concept": None, "related_concepts": [], "vahini_groups": [], "total_chunks": 0}
 
     related: List[Dict[str, Any]] = []
     metaphors: List[Dict[str, Any]] = []
     scriptures: List[Dict[str, Any]] = []
-    if not is_person:
+    if entity_kind == "concept":
         related = Neo4jManager.execute_read(
             """
             MATCH (k:Concept {id: $concept_id})-[r:RELATED_TO]-(other:Concept)
@@ -255,7 +318,7 @@ def get_concept_paragraphs(
             """,
             {"concept_id": concept_id},
         )
-    else:
+    elif entity_kind == "person":
         scriptures = Neo4jManager.execute_read(
             """
             MATCH (p:PersonOrDeity {id: $concept_id})<-[:MENTIONS]-(c:Chunk)-[:CITES]->(sc:Scripture)
@@ -265,8 +328,35 @@ def get_concept_paragraphs(
             """,
             {"concept_id": concept_id},
         )
+    elif entity_kind == "metaphor":
+        related = Neo4jManager.execute_read(
+            """
+            MATCH (m:Metaphor {id: $concept_id})-[:ILLUSTRATES]->(k:Concept)
+            RETURN k.id AS id, k.canonical_name AS name,
+                   'ILLUSTRATES' AS relation_type,
+                   1 AS weight,
+                   'outgoing' AS direction
+            ORDER BY k.canonical_name
+            LIMIT 12
+            """,
+            {"concept_id": concept_id},
+        )
+    elif entity_kind == "scripture":
+        related = Neo4jManager.execute_read(
+            """
+            MATCH (sc:Scripture {id: $concept_id})<-[:CITES]-(c:Chunk)-[:MENTIONS]->(k:Concept)
+            WITH k, count(DISTINCT c) AS weight
+            RETURN k.id AS id, k.canonical_name AS name,
+                   'CITED_WITH' AS relation_type,
+                   weight,
+                   'outgoing' AS direction
+            ORDER BY weight DESC, k.canonical_name
+            LIMIT 12
+            """,
+            {"concept_id": concept_id},
+        )
 
-    if is_person:
+    if entity_kind == "person":
         chunks = Neo4jManager.execute_read(
             """
             MATCH (c:Chunk)-[:MENTIONS]->(p:PersonOrDeity {id: $concept_id})
@@ -276,6 +366,40 @@ def get_concept_paragraphs(
                    c.page_start AS page_start, c.page_end AS page_end,
                    c.italic_terms AS italic_terms,
                    'primary' AS salience, p.name AS surface_form,
+                   s.title AS section_title,
+                   v.id AS vahini_id, v.name AS vahini_name
+            ORDER BY v.name, c.page_start
+            LIMIT $limit
+            """,
+            {"concept_id": concept_id, "vahini_id": vahini_id, "limit": limit},
+        )
+    elif entity_kind == "scripture":
+        chunks = Neo4jManager.execute_read(
+            """
+            MATCH (c:Chunk)-[:CITES]->(sc:Scripture {id: $concept_id})
+            MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+            WHERE $vahini_id IS NULL OR v.id = $vahini_id
+            RETURN c.id AS chunk_id, c.text AS text, c.chunk_type AS chunk_type,
+                   c.page_start AS page_start, c.page_end AS page_end,
+                   c.italic_terms AS italic_terms,
+                   'primary' AS salience, sc.name AS surface_form,
+                   s.title AS section_title,
+                   v.id AS vahini_id, v.name AS vahini_name
+            ORDER BY v.name, c.page_start
+            LIMIT $limit
+            """,
+            {"concept_id": concept_id, "vahini_id": vahini_id, "limit": limit},
+        )
+    elif entity_kind == "metaphor":
+        chunks = Neo4jManager.execute_read(
+            """
+            MATCH (c:Chunk)-[:USES_METAPHOR]->(m:Metaphor {id: $concept_id})
+            MATCH (c)-[:IN_SECTION]->(s:Section)-[:PART_OF]->(v:Vahini)
+            WHERE $vahini_id IS NULL OR v.id = $vahini_id
+            RETURN c.id AS chunk_id, c.text AS text, c.chunk_type AS chunk_type,
+                   c.page_start AS page_start, c.page_end AS page_end,
+                   c.italic_terms AS italic_terms,
+                   'primary' AS salience, m.name AS surface_form,
                    s.title AS section_title,
                    v.id AS vahini_id, v.name AS vahini_name
             ORDER BY v.name, c.page_start

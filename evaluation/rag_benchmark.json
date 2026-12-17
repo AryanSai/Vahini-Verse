@@ -1,0 +1,212 @@
+[
+  {
+    "id": "rag_01",
+    "category": "single_vahini",
+    "question": "What does Prema Vahini say about the nature of Divine Love (Prema)?",
+    "expected_vahinis": ["prema_vahini"],
+    "expected_output": "Divine Love (Prema) is the very nature of the Supreme Lord, unchanging, universal, selfless, and pure, cultivated through service, surrender, and seeing the Divine in all beings."
+  },
+  {
+    "id": "rag_02",
+    "category": "single_vahini",
+    "question": "How does Dhyana Vahini describe the steps and posture for meditation?",
+    "expected_vahinis": ["dhyana_vahini"],
+    "expected_output": "Dhyana Vahini prescribes a clean, elevated seat with layered mats, steady lotus posture (padmasana), calm breathing, systematic body relaxation, and focusing the mind on a chosen form or mantra."
+  },
+  {
+    "id": "rag_03",
+    "category": "cross_vahini",
+    "question": "What is the relationship between Karma, Dharma, and detachment?",
+    "expected_vahinis": ["dharma_vahini", "gita_vahini", "prasnothara_vahini"],
+    "expected_output": "Dharma guides righteous action (karma); performing karma without attachment to its fruits leads to inner purity and detachment (vairagya)."
+  },
+  {
+    "id": "rag_04",
+    "category": "sanskrit_concept",
+    "question": "How does Gita Vahini explain Nishkama Karma (selfless action)?",
+    "expected_vahinis": ["gita_vahini"],
+    "expected_output": "Nishkama Karma is action performed as an offering to God without selfish desire for the fruits, free from egoism and attachment to success or failure."
+  },
+  {
+    "id": "rag_05",
+    "category": "sanskrit_concept",
+    "question": "What does Jnana Vahini teach about overcoming Maya (delusion) and realizing Atma?",
+    "expected_vahinis": ["jnana_vahini"],
+    "expected_output": "Maya is the illusion of multiplicity and body-identification; it is overcome through spiritual wisdom (jnana), discrimination (viveka), and self-inquiry to realize the non-dual Atma."
+  },
+  {
+    "id": "rag_06",
+    "category": "person_deity",
+    "question": "How does Ramakatha Rasavahini portray Hanuman's devotion to Rama?",
+    "expected_vahinis": ["ramakatha_rasavahini"],
+    "expected_output": "Hanuman exemplifies total, selfless devotion (dasya bhakti), humility, courage, and unwavering remembrance of Rama's Name."
+  },
+  {
+    "id": "rag_07",
+    "category": "single_vahini",
+    "question": "What does Vidya Vahini say is the true purpose of education?",
+    "expected_vahinis": ["vidya_vahini"],
+    "expected_output": "True education (Vidya) aims at character, humility, mastery of the senses, selfless service, and spiritual transformation rather than mere livelihood or intellectual pride."
+  },
+  {
+    "id": "rag_08",
+    "category": "cross_vahini",
+    "question": "How can one control anger (krodha) and desire (kama) according to the Vahinis?",
+    "expected_vahinis": ["dharma_vahini", "prema_vahini", "sandeha_nivarini", "prasanthi_vahini"],
+    "expected_output": "Anger and desire are controlled by cultivating contentment, discrimination, detachment, sense restraint, and constant remembrance of God."
+  },
+  {
+    "id": "rag_09",
+    "category": "practical_sadhana",
+    "question": "Why is Namasmarana (remembrance of the Divine Name) recommended as the easiest spiritual practice?",
+    "expected_vahinis": ["prema_vahini", "prasanthi_vahini", "dhyana_vahini", "sandeha_nivarini"],
+    "expected_output": "Namasmarana requires no rigid external rituals, purifies the mind, steadies awareness on God, and is especially suited to the present age (Kali Yuga)."
+  },
+  {
+    "id": "rag_10",
+    "category": "qa_dialogue",
+    "question": "How does Prasnothara Vahini define the difference between Jnana (wisdom) and Vijnana (worldly knowledge)?",
+    "expected_vahinis": ["prasnothara_vahini", "jnana_vahini"],
+    "expected_output": "Vijnana pertains to analytical knowledge of the phenomenal world and science, whereas Jnana is direct, unifying spiritual wisdom of the Atma."
+  },
+  {
+    "id": "rag_11",
+    "category": "single_vahini",
+    "question": "What does Prasanthi Vahini teach about attaining supreme peace (Prasanthi) and equanimity?",
+    "expected_vahinis": ["prasanthi_vahini"],
+    "expected_output": "Supreme peace (Prasanthi) is attained by conquering internal foes like lust and anger, cultivating equanimity in pleasure and pain, and anchoring the mind in God."
+  },
+  {
+    "id": "rag_12",
+    "category": "single_vahini",
+    "question": "How does Leela Kaivalya Vahini explain the Lord's cosmic play (Leela) and creation?",
+    "expected_vahinis": ["leela_kaivalya_vahini"],
+    "expected_output": "Creation is the spontaneous, joyful cosmic play (Leela) of the Supreme Lord, who manifests the universe out of Himself without being bound by it."
+  },
+  {
+    "id": "rag_13",
+    "category": "single_vahini",
+    "question": "What does Sathya Sai Vahini emphasize about human values, truth, and the unity of faiths?",
+    "expected_vahinis": ["sathya_sai_vahini"],
+    "expected_output": "Sathya Sai Vahini emphasizes living by truth (Sathya), righteousness (Dharma), peace, love, and non-violence while recognizing the underlying unity of all religions."
+  },
+  {
+    "id": "rag_14",
+    "category": "scripture_commentary",
+    "question": "How does Sutra Vahini interpret the Brahma Sutras on the nature of Brahman?",
+    "expected_vahinis": ["sutra_vahini"],
+    "expected_output": "Sutra Vahini explains that Brahman is the sole eternal reality, the source, sustenance, and dissolution of the universe, known through inquiry and devotion rather than mere logic."
+  },
+  {
+    "id": "rag_15",
+    "category": "scripture_commentary",
+    "question": "What central message do the Upanishads convey according to Upanishad Vahini?",
+    "expected_vahinis": ["upanishad_vahini"],
+    "expected_output": "The Upanishads reveal the non-dual identity of the individual soul (Jiva) and the Supreme Reality (Brahman) and guide seekers toward liberation through renunciation and wisdom."
+  },
+  {
+    "id": "rag_16",
+    "category": "person_deity",
+    "question": "What lessons does Bhagavatha Vahini draw from Prahlada's unwavering devotion?",
+    "expected_vahinis": ["bhagavatha_vahini"],
+    "expected_output": "Prahlada demonstrates fearless faith, seeing Narayana everywhere, remaining unshaken amidst persecution, and forgiving his oppressors."
+  },
+  {
+    "id": "rag_17",
+    "category": "person_deity",
+    "question": "How does Gita Vahini explain Krishna's counsel to overcome Arjuna's grief and delusion?",
+    "expected_vahinis": ["gita_vahini"],
+    "expected_output": "Krishna reminds Arjuna of the immortality of the Atma, urges him to perform his duty (svadharma) without attachment, and surrender his mind to the Lord."
+  },
+  {
+    "id": "rag_18",
+    "category": "person_deity",
+    "question": "What spiritual ideal does Ramakatha Rasavahini present through Bharata's reverence for Rama's sandals?",
+    "expected_vahinis": ["ramakatha_rasavahini"],
+    "expected_output": "Bharata exemplifies selfless renunciation, obedience to dharma, and ruling merely as a humble trustee of Rama's padukas (sandals)."
+  },
+  {
+    "id": "rag_19",
+    "category": "qa_dialogue",
+    "question": "In Sandeha Nivarini, how are doubts about destiny (karma) versus free will and God's grace resolved?",
+    "expected_vahinis": ["sandeha_nivarini"],
+    "expected_output": "Past karma shapes present circumstances, yet sincere spiritual effort (sadhana) and God's grace can transform or mitigate the effects of past actions."
+  },
+  {
+    "id": "rag_20",
+    "category": "qa_dialogue",
+    "question": "What does Prasnothara Vahini say about the marks of a true Guru and a true disciple?",
+    "expected_vahinis": ["prasnothara_vahini", "sandeha_nivarini"],
+    "expected_output": "A true Guru is established in wisdom, free from greed and ego, and guides out of compassion; a true disciple approaches with humility, faith, and earnestness."
+  },
+  {
+    "id": "rag_21",
+    "category": "metaphor",
+    "question": "How do the Vahinis use the metaphor of gold and ornaments (or clay and pots) to explain the One and the many?",
+    "expected_vahinis": ["jnana_vahini", "upanishad_vahini", "sutra_vahini", "leela_kaivalya_vahini"],
+    "expected_output": "Just as gold remains the sole underlying substance across diverse ornaments with different names and forms, Brahman/Atma is the single reality behind all names and forms."
+  },
+  {
+    "id": "rag_22",
+    "category": "metaphor",
+    "question": "What does the metaphor of the rope mistaken for a snake illustrate in the Vahinis?",
+    "expected_vahinis": ["jnana_vahini", "upanishad_vahini", "sutra_vahini", "sandeha_nivarini"],
+    "expected_output": "The rope-and-snake analogy illustrates how ignorance (avidya/maya) superimposes the illusion of the world onto the unchanging Reality, which vanishes upon true knowledge."
+  },
+  {
+    "id": "rag_23",
+    "category": "metaphor",
+    "question": "How is the metaphor of waves and the ocean used to describe the relationship between Jiva and Brahman?",
+    "expected_vahinis": ["prema_vahini", "jnana_vahini", "bhagavatha_vahini", "upanishad_vahini"],
+    "expected_output": "Waves appear distinct in name and form yet are nothing other than ocean water; similarly, individual souls (Jivas) are inseparable from the infinite Supreme Self."
+  },
+  {
+    "id": "rag_24",
+    "category": "sanskrit_concept",
+    "question": "How do Viveka (discrimination) and Vairagya (detachment) work together on the spiritual path?",
+    "expected_vahinis": ["jnana_vahini", "dharma_vahini", "vidya_vahini", "sutra_vahini"],
+    "expected_output": "Viveka distinguishes the eternal Atma from the transient world, naturally giving rise to Vairagya (detachment from fleeting pleasures) and steadying the seeker toward liberation."
+  },
+  {
+    "id": "rag_25",
+    "category": "sanskrit_concept",
+    "question": "What is Saranagathi (total self-surrender) and how does it differ from passive fatalism?",
+    "expected_vahinis": ["prema_vahini", "gita_vahini", "bhagavatha_vahini", "sandeha_nivarini"],
+    "expected_output": "Saranagathi is active, loving offering of one's ego, will, and actions to God while performing duty conscientiously, not lazy inaction."
+  },
+  {
+    "id": "rag_26",
+    "category": "sanskrit_concept",
+    "question": "How does Dharma Vahini define Sanathana Dharma and its unchanging principles?",
+    "expected_vahinis": ["dharma_vahini"],
+    "expected_output": "Sanathana Dharma is the eternal, universal moral and spiritual order grounded in truth, non-violence, and selflessness, applicable to all humanity across time."
+  },
+  {
+    "id": "rag_27",
+    "category": "practical_sadhana",
+    "question": "What role does Seva (selfless service) play in purifying the heart (Chitta Suddhi)?",
+    "expected_vahinis": ["prema_vahini", "dharma_vahini", "vidya_vahini", "sathya_sai_vahini"],
+    "expected_output": "Seva performed without ego or expectation of reward erodes selfishness, expands love, and purifies the heart to reflect Divine wisdom."
+  },
+  {
+    "id": "rag_28",
+    "category": "practical_sadhana",
+    "question": "What does Dhyana Vahini say about controlling the wandering mind (Manas) and senses (Indriyas)?",
+    "expected_vahinis": ["dhyana_vahini", "prasanthi_vahini", "gita_vahini"],
+    "expected_output": "The restless mind is steadied through regular practice (abhyasa), detachment, breath regulation, sense restraint, and redirecting thoughts toward God."
+  },
+  {
+    "id": "rag_29",
+    "category": "cross_vahini",
+    "question": "How do the Vahinis reconcile Bhakti (devotion) and Jnana (wisdom) as paths to liberation?",
+    "expected_vahinis": ["prema_vahini", "jnana_vahini", "gita_vahini", "bhagavatha_vahini"],
+    "expected_output": "Bhakti and Jnana are not opposed; mature devotion flowers into non-dual wisdom, and true wisdom expresses itself as supreme love for God in all beings."
+  },
+  {
+    "id": "rag_30",
+    "category": "scripture_commentary",
+    "question": "Why does Bhagavatha Vahini emphasize listening to and contemplating the stories of the Lord (Sravana and Manana)?",
+    "expected_vahinis": ["bhagavatha_vahini", "prema_vahini"],
+    "expected_output": "Listening to (Sravana) and reflecting upon (Manana) the Lord's glories cleanses worldly impressions, deepens devotion, and anchors the mind in the Divine."
+  }
+]
